@@ -1,0 +1,44 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+dist/
+build/
+.uv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Data — nigdy nie commitujemy danych (DVC / HF datasets)
+data/raw/
+data/processed/
+data/interim/
+data/external/
+!data/.gitkeep
+
+# Experimenty i checkpointy
+experiments/
+checkpoints/
+wandb/
+mlruns/
+runs/
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.onnx
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+*.swp
+
+# Notebooky
+.ipynb_checkpoints/
+
+# Logi
+logs/
+*.log
