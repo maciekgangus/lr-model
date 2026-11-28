@@ -42,3 +42,5 @@ runs/
 # Logi
 logs/
 *.log
+data/corpora/
+data/fonts/
