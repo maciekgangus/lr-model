@@ -82,3 +82,42 @@ def test_load_manifest_roundtrip(tmp_path):
     rows = _rows(5)
     p.write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
     assert len(load_manifest(p)) == len(rows)
+
+
+def test_shared_page_images_never_cross_splits():
+    # word-level rows: many rows point at the same page image
+    rows = [
+        {
+            "id": f"rukopys-{page}-{w}",
+            "source": "rukopys_uk",
+            "language": "uk",
+            "image": f"images/rukopys/{page}.png",
+            "boxes": [[[0, 0], [1, 0], [1, 1], [0, 1]]],
+            "width": 10,
+            "height": 10,
+        }
+        for page in range(50)
+        for w in range(7)
+    ]
+    splits = build_splits(rows, val_ratio=0.1, test_ratio=0.2, seed=0)
+    owner: dict[str, str] = {}
+    for name, srows in splits.items():
+        for r in srows:
+            assert owner.setdefault(r["image"], name) == name, "page leaked across splits"
+    assert splits["test"] and splits["val"] and splits["train"]
+
+
+def test_augmented_rows_are_train_only():
+    rows = [
+        {
+            "id": f"aug:{i}",
+            "source": "augmented",
+            "language": "pl",
+            "image": f"images/augmented/{i}.png",
+            "width": 10,
+            "height": 10,
+        }
+        for i in range(100)
+    ]
+    splits = build_splits(rows, seed=0)
+    assert len(splits["train"]) == 100 and not splits["val"] and not splits["test"]
