@@ -45,3 +45,20 @@ Dane: bez cache ~9 ms/wiersz/rdzeń (dekodowanie oryginału) ≈ 1300 wierszy/s 
 Liczby z linii odręcznych (pierwsze pobrane źródła); dla stron (docatlas,
 synthdog, HWR200) koszt jest tylko w jednorazowym cache — trening czyta już
 384-px JPEG-i, więc estymata epok się nie zmienia.
+
+## Scenariusz P0 + P1
+
+`scripts/download_p1.py --budget-gb 200` podnosi capy mega-setów (docatlas 5k
+stron/język, synthdog 10k/język) — to jedyny sposób, żeby ~10 cienkich
+języków (hu, sk, nl, sv, fi, ro, lt, es, pt, pl) miało sensowną liczbę
+przykładów. Budżet 80 GB z P0 jest już prawie zużyty, więc P1 wymaga
+podniesienia `--budget-gb` (~+50–60 GB). Górna granica train po capie 20k/język
+to 600k; realnie ~400–450k → czasy treningu ×2–2.3 (A ~2 h, B ~3.5–5 h,
+C ~5–6 h), cache ~20–30 min.
+
+## Uwaga: val ≠ prawdziwa skuteczność
+
+Większość źródeł jest jednojęzyczna, a val to wycinek tych samych źródeł —
+model może rozpoznawać *zbiór* (skaner, tło, styl), a nie język. Patrz na
+`per_source_acc` w `eval_test.md`: liczą się wielojęzyczne źródła (docatlas,
+synthdog) i zbiory in-the-wild (test-only), nie samo val macro-F1.
