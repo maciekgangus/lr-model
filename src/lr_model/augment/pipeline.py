@@ -46,6 +46,9 @@ class PipelineConfig:
 
     input: str = ""
     out: str = "experiments/augmentation-examples"
+    # output file stem; default = input file stem (collides across sources with
+    # equal file names — batch runners should pass a unique stem)
+    out_stem: str | None = None
     target_langs: list[str] = field(default_factory=lambda: ["pl", "de"])
     limit: int = 20
     detector: str = "auto"  # auto | paddleocr | mock
@@ -184,7 +187,7 @@ def process_image(
             }
         )
 
-    stem = image_path.stem
+    stem = cfg.out_stem or image_path.stem
     out_dir = Path(cfg.out)
     out_dir.mkdir(parents=True, exist_ok=True)
     out_image = out_dir / f"{stem}_aug.png"

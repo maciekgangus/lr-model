@@ -6,7 +6,8 @@ images per source language, re-renders their text regions in a DIFFERENT
 target language (per image, one target lang so the image label is unambiguous)
 and writes:
 
-* augmented images -> ``data/processed/augmented/images/...``
+* augmented images -> ``data/processed/images/augmented/...`` (manifest
+  paths must start with ``images/``)
 * manifest rows     -> ``data/processed/rows/augmented.jsonl`` (schema identical
   to the main manifest; ``source="augmented"``, ``language`` = target lang)
 
@@ -21,6 +22,7 @@ Run (CPU ok for mock detector; GPU box: --detector paddleocr --inpainter lama):
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import random
 import sys
@@ -38,9 +40,9 @@ from lr_model.augment.pipeline import PipelineConfig, process_image  # noqa: E40
 from lr_model.augment.render import FontPool  # noqa: E402
 from lr_model.augment.sentences import SentenceCorpus  # noqa: E402
 from lr_model.data.build_manifest import PROCESSED_DIR, TARGET_LANGS  # noqa: E402
-from lr_model.data.splits import load_manifest  # noqa: E402
+from lr_model.data.splits import is_test_source, is_train_only_source, load_manifest  # noqa: E402
 
-AUG_IMAGES = PROCESSED_DIR / "augmented" / "images"
+AUG_IMAGES = PROCESSED_DIR / "images" / "augmented"
 AUG_ROWS = PROCESSED_DIR / "rows" / "augmented.jsonl"
 
 
@@ -61,7 +63,16 @@ def main(argv: list[str] | None = None) -> int:
 
     rows = load_manifest(args.manifest)
     by_lang: dict[str, list[dict]] = defaultdict(list)
+    seen_images: set[str] = set()
     for r in rows:
+        # never augment test-only benchmark images (their derivatives would land
+        # in train -> leakage) nor previous augmentation output; word-level rows
+        # share one page image -> augment each page once
+        if is_test_source(r["source"]) or is_train_only_source(r["source"]):
+            continue
+        if r["image"] in seen_images:
+            continue
+        seen_images.add(r["image"])
         by_lang[r["language"]].append(r)
 
     rng = random.Random(args.seed)
@@ -120,17 +131,27 @@ def main(argv: list[str] | None = None) -> int:
                 inpainter=args.inpainter,
                 handwriting_prob=args.handwriting_prob,
                 seed=args.seed,
+                out_stem=hashlib.sha1(aug_id.encode()).hexdigest()[:20],
             )
             records = process_image(img_path, cfg, detector, inpainter, corpus, font_pool, np_rng)
             ok = [r for r in records if r.get("status") == "ok"]
             if not ok:
                 continue
-            out_image = Path(ok[0]["out_image"])
-            rel = (
-                out_image.relative_to(PROCESSED_DIR)
-                if str(out_image).startswith(str(PROCESSED_DIR))
-                else Path("augmented") / "images" / out_image.name
-            )
+            out_image = Path(ok[0]["out_image"]).resolve()
+            try:
+                rel = out_image.relative_to(PROCESSED_DIR.resolve())
+            except ValueError:
+                print(f"  skip: output outside {PROCESSED_DIR}: {out_image}")
+                continue
+            if not str(rel).startswith("images/"):
+                print(f"  skip: manifest paths must start with images/: {rel}")
+                continue
+            import cv2  # local: only needed to read back the real output size
+
+            out_img = cv2.imread(str(out_image))
+            if out_img is None:
+                continue
+            out_h, out_w = out_img.shape[:2]
             texts = " ".join(r["new_text"] for r in ok)
             new_row = {
                 "id": aug_id,
@@ -139,8 +160,8 @@ def main(argv: list[str] | None = None) -> int:
                 "image": str(rel),
                 "text": texts,
                 "boxes": None,
-                "width": row.get("width", 0),
-                "height": row.get("height", 0),
+                "width": int(out_w),
+                "height": int(out_h),
             }
             rf.write(json.dumps(new_row, ensure_ascii=False) + "\n")
             n_ok += 1
