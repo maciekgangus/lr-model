@@ -1,4 +1,4 @@
-.PHONY: setup setup-ml lint format test clean data splits augment cache train train-hgnet train-mobilevit smoke bench eval serve
+.PHONY: setup setup-ml lint format test clean data splits corpora augment cache train train-hgnet train-mobilevit smoke bench eval serve
 
 setup:
 	uv sync --extra dev
@@ -26,8 +26,14 @@ splits:
 cache:
 	uv run python -m lr_model.data.cache --config configs/example.yaml
 
-augment:
-	uv run python scripts/run_augmentation.py
+corpora:
+	uv run python -m lr_model.augment.sentences --download
+
+augment: data/corpora/sentences.jsonl
+	uv run python scripts/run_augmentation.py --detector paddleocr --inpainter telea --limit-per-lang 500
+
+data/corpora/sentences.jsonl:
+	uv run python -m lr_model.augment.sentences --download
 
 train:
 	uv run python -m lr_model.train.train --config configs/example.yaml
