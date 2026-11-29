@@ -1,0 +1,24 @@
+# Model B: PaddleOCR PP-OCRv5 backbone (decoder removed) + language head, paddle-native.
+seed: 42
+run_name: paddle_backbone
+
+data:
+  splits_dir: data/processed/splits
+  image_size: 384
+  max_per_lang_train: 20000
+
+model:
+  name: paddle_backbone
+  num_classes: 30
+
+train:
+  epochs: 20
+  batch_size: 32
+  lr: 5.0e-4
+  weight_decay: 1.0e-4
+  loss: ce
+  num_workers: 4
+  max_train_samples: null
+  amp: false
+
+wandb: false

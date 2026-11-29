@@ -1,0 +1,84 @@
+"""Superficial tests for the split builder (pure python, no torch)."""
+
+import json
+
+from lr_model.data.splits import (
+    build_splits,
+    is_test_source,
+    load_manifest,
+    split_report,
+)
+
+
+def _rows(n_per_source=100):
+    rows = []
+    for src, langs in {
+        "iam_line": ["en"],
+        "rimes_line": ["fr"],
+        "cocotext_words": ["en"],  # test-only source
+        "docatlas_subset": ["en", "pl", "de", "zh"],
+    }.items():
+        for i in range(n_per_source):
+            for lang in langs:
+                rows.append(
+                    {
+                        "id": f"{src}-{i}-{lang}",
+                        "source": src,
+                        "language": lang,
+                        "image": f"images/{src}/{i}.png",
+                        "text": None,
+                        "boxes": None,
+                        "width": 100,
+                        "height": 100,
+                    }
+                )
+    return rows
+
+
+def test_test_sources_go_entirely_to_test():
+    assert is_test_source("cocotext_words")
+    assert is_test_source("icdar2015_en")
+    assert not is_test_source("iam_line")
+    splits = build_splits(_rows(), val_ratio=0.1, test_ratio=0.1)
+    assert all(
+        r["source"] == "cocotext_words" for r in splits["test"] if r["source"] == "cocotext_words"
+    )
+    assert not any(r["source"] == "cocotext_words" for r in splits["train"])
+    assert not any(r["source"] == "cocotext_words" for r in splits["val"])
+
+
+def test_no_row_leakage_between_splits():
+    splits = build_splits(_rows(), val_ratio=0.1, test_ratio=0.1)
+    ids = {name: {r["id"] for r in rows} for name, rows in splits.items()}
+    # no row id in more than one split
+    all_ids = ids["train"] | ids["val"] | ids["test"]
+    assert len(all_ids) == sum(len(v) for v in ids.values())
+    # in-the-wild test sources appear ONLY in test
+    for r in splits["train"] + splits["val"]:
+        assert not is_test_source(r["source"])
+
+
+def test_deterministic_and_stratified():
+    rows = _rows()
+    s1 = build_splits(rows, seed=7)
+    s2 = build_splits(rows, seed=7)
+    assert [r["id"] for r in s1["train"]] == [r["id"] for r in s2["train"]]
+    rep = split_report(s1)
+    assert set(rep) == {"train", "val", "test"}
+    assert rep["train"]["per_language"].get("pl", 0) > 0
+
+
+def test_max_per_lang_cap():
+    rows = _rows(n_per_source=200)
+    splits = build_splits(rows, val_ratio=0.05, test_ratio=0.05, max_per_lang_train=10)
+    from collections import Counter
+
+    c = Counter(r["language"] for r in splits["train"])
+    assert all(v <= 10 for v in c.values())
+
+
+def test_load_manifest_roundtrip(tmp_path):
+    p = tmp_path / "m.jsonl"
+    rows = _rows(5)
+    p.write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
+    assert len(load_manifest(p)) == len(rows)
