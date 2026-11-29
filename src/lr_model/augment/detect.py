@@ -106,6 +106,13 @@ class PaddleOCRBackend:
         from paddleocr import PaddleOCR  # lazy import
 
         kwargs.setdefault("use_textline_orientation", True)
+        # paddle 3.x CPU: the oneDNN executor cannot run PP-OCRv5 graphs
+        # ("ConvertPirAttribute2RuntimeAttribute not support") -> plain CPU kernels
+        kwargs.setdefault("enable_mkldnn", False)
+        # doc orientation/unwarping (UVDoc) re-maps pixels: polygons would no
+        # longer match the input image and recognition degrades on lines
+        kwargs.setdefault("use_doc_orientation_classify", False)
+        kwargs.setdefault("use_doc_unwarping", False)
         self._ocr = PaddleOCR(lang=lang, **kwargs)
 
     def detect(self, image_bgr: np.ndarray) -> list[Quad]:
@@ -116,9 +123,13 @@ class PaddleOCRBackend:
             results = self._ocr.ocr(image_bgr, cls=False)  # PaddleOCR 2.x
         for item in results or []:
             if isinstance(item, dict):  # 3.x
-                polys = item.get("dt_polys") or []
-                texts = item.get("rec_texts") or [None] * len(polys)
-                scores = item.get("rec_scores") or [1.0] * len(polys)
+                # values may be numpy arrays: never use them in a boolean context
+                polys = item.get("dt_polys")
+                polys = [] if polys is None else list(polys)
+                texts = item.get("rec_texts")
+                texts = [None] * len(polys) if texts is None else list(texts)
+                scores = item.get("rec_scores")
+                scores = [1.0] * len(polys) if scores is None else list(scores)
                 for poly, text, score in zip(polys, texts, scores):
                     quads.append(Quad(np.asarray(poly, dtype=np.float32), text, float(score)))
             else:  # 2.x: [[box, (text, score)], ...] or None
