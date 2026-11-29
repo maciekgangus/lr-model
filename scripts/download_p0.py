@@ -59,15 +59,52 @@ STATE_PATH = RAW_DIR / "state.json"
 REGISTRY_PATH = RAW_DIR / "REGISTRY.md"
 
 TARGET_LANGS = [
-    "en", "pl", "de", "fr", "es", "it", "pt", "nl", "cs", "sk", "hu", "ro", "tr",
-    "sv", "da", "fi", "et", "lt", "ru", "uk", "bg", "el", "zh", "ja", "ko", "hi",
-    "th", "vi", "ar", "he",
+    "en",
+    "pl",
+    "de",
+    "fr",
+    "es",
+    "it",
+    "pt",
+    "nl",
+    "cs",
+    "sk",
+    "hu",
+    "ro",
+    "tr",
+    "sv",
+    "da",
+    "fi",
+    "et",
+    "lt",
+    "ru",
+    "uk",
+    "bg",
+    "el",
+    "zh",
+    "ja",
+    "ko",
+    "hi",
+    "th",
+    "vi",
+    "ar",
+    "he",
 ]
 TARGET_SET = set(TARGET_LANGS)
 # ISO 639-2/639-1 aliases seen in the wild -> our ISO 639-1 target codes
 LANG_ALIASES = {
-    "iw": "he", "in": "id", "ji": "yi", "jw": "jv", "mo": "ro", "sh": "sr",
-    "cn": "zh", "ua": "uk", "cz": "cs", "gr": "el", "gk": "el", "pe": "fa",
+    "iw": "he",
+    "in": "id",
+    "ji": "yi",
+    "jw": "jv",
+    "mo": "ro",
+    "sh": "sr",
+    "cn": "zh",
+    "ua": "uk",
+    "cz": "cs",
+    "gr": "el",
+    "gk": "el",
+    "pe": "fa",
 }
 USER_AGENT = (
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
@@ -101,9 +138,7 @@ def http_request(
     """GET with browser UA + retry/backoff. Streams to ``dest`` when given."""
     last_err: Exception | None = None
     for attempt in range(retries):
-        req = urllib.request.Request(
-            url, headers={"User-Agent": USER_AGENT, **(headers or {})}
-        )
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, **(headers or {})})
         try:
             resp = urllib.request.urlopen(req, timeout=timeout)
             if dest is None:
@@ -217,7 +252,8 @@ class Ctx:
 
     def src(self, name: str) -> dict:
         return self.state["sources"].setdefault(
-            name, {"status": "PENDING", "rows": 0, "bytes": 0, "langs": {}, "archives": {}, "notes": ""}
+            name,
+            {"status": "PENDING", "rows": 0, "bytes": 0, "langs": {}, "archives": {}, "notes": ""},
         )
 
     # -- budget ------------------------------------------------------------ #
@@ -402,12 +438,16 @@ def _parquet_files(repo: str, config: str | None, splits: list[str]) -> list[str
     # 2) in-repo parquet files on main
     try:
         tree = hf_tree(repo)
-        pq_files = [f["path"] for f in tree if f.get("type") == "file" and f["path"].endswith(".parquet")]
+        pq_files = [
+            f["path"] for f in tree if f.get("type") == "file" and f["path"].endswith(".parquet")
+        ]
+
         def key(p: str):
             for i, s in enumerate(splits):
                 if f"/{s}/" in p or p.startswith(f"{s}/") or p.startswith(f"data/{s}"):
                     return (i, p)
             return (len(splits), p)
+
         pq_files.sort(key=key)
         out = [f"datasets/{repo}@main/{p}" for p in pq_files]
     except Exception:  # noqa: BLE001
@@ -491,7 +531,12 @@ def handler_hf_stream(ctx: Ctx, spec: dict) -> None:
                         break
                 if text and text.lstrip().startswith("<?xml"):  # ALTO/PAGE xml -> plain text
                     text = " ".join(re.findall(r'CONTENT="([^"]*)"', text))[:2000] or None
-                if label_field and text is None and label_names is not None and row.get(label_field) is not None:
+                if (
+                    label_field
+                    and text is None
+                    and label_names is not None
+                    and row.get(label_field) is not None
+                ):
                     try:
                         text = label_names[int(row[label_field])]
                     except Exception:  # noqa: BLE001
@@ -523,18 +568,34 @@ def handler_hf_stream(ctx: Ctx, spec: dict) -> None:
                 boxes = box_fn(row) if box_fn else None
                 if boxes and len(boxes) > 1:
                     for j, (quad, btext) in enumerate(boxes):
-                        ctx.emit(name, {
-                            "id": row_id(name, rel, j), "source": name, "language": lang,
-                            "image": rel, "text": btext, "boxes": [quad],
-                            "width": w, "height": h,
-                        })
+                        ctx.emit(
+                            name,
+                            {
+                                "id": row_id(name, rel, j),
+                                "source": name,
+                                "language": lang,
+                                "image": rel,
+                                "text": btext,
+                                "boxes": [quad],
+                                "width": w,
+                                "height": h,
+                            },
+                        )
                         total += 1
                     continue
-                ctx.emit(name, {
-                    "id": row_id(name, rel), "source": name, "language": lang, "image": rel,
-                    "text": text, "boxes": [boxes[0][0]] if boxes else None,
-                    "width": w, "height": h,
-                })
+                ctx.emit(
+                    name,
+                    {
+                        "id": row_id(name, rel),
+                        "source": name,
+                        "language": lang,
+                        "image": rel,
+                        "text": text,
+                        "boxes": [boxes[0][0]] if boxes else None,
+                        "width": w,
+                        "height": h,
+                    },
+                )
                 total += 1
     rec["rows"] = sum(ctx._lang_counts.get(name, {}).values())
     rec["langs"] = ctx._lang_counts.get(name, {})
@@ -576,9 +637,12 @@ def handler_hf_filter(ctx: Ctx, spec: dict) -> None:
                 data = ds_server(
                     "filter",
                     {
-                        "dataset": repo, "config": config, "split": split,
-                        "where": f'"{lang_field}"=\'{lang}\'',
-                        "offset": offset, "length": min(page, want),
+                        "dataset": repo,
+                        "config": config,
+                        "split": split,
+                        "where": f"\"{lang_field}\"='{lang}'",
+                        "offset": offset,
+                        "length": min(page, want),
                     },
                 )
             except Exception as err:  # noqa: BLE001
@@ -607,11 +671,19 @@ def handler_hf_filter(ctx: Ctx, spec: dict) -> None:
                         continue
                     text = r.get(text_field) if text_field else None
                     rel, w, h, _ = ctx.save_image(blob, name, lang, f"{lang}-{rix}")
-                    ctx.emit(name, {
-                        "id": rid, "source": name, "language": lang,
-                        "image": rel, "text": (str(text)[:2000] if text else None),
-                        "boxes": None, "width": w, "height": h,
-                    })
+                    ctx.emit(
+                        name,
+                        {
+                            "id": rid,
+                            "source": name,
+                            "language": lang,
+                            "image": rel,
+                            "text": (str(text)[:2000] if text else None),
+                            "boxes": None,
+                            "width": w,
+                            "height": h,
+                        },
+                    )
             offset += len(rows)
             if len(rows) < page:
                 break
@@ -655,9 +727,17 @@ def handler_snapshot(ctx: Ctx, spec: dict) -> None:
         chosen = [f for f in files if not patterns or any(re.match(p, f["path"]) for p in patterns)]
     if max_bytes:
         acc, picked = 0, []
-        for f in sorted(chosen, key=lambda f: (not f["path"].lower().endswith((".json", ".csv", ".txt", ".md")), f["path"])):
+        for f in sorted(
+            chosen,
+            key=lambda f: (
+                not f["path"].lower().endswith((".json", ".csv", ".txt", ".md")),
+                f["path"],
+            ),
+        ):
             sz = f.get("size") or 0
-            if acc + sz > max_bytes and not f["path"].lower().endswith((".json", ".csv", ".txt", ".md")):
+            if acc + sz > max_bytes and not f["path"].lower().endswith(
+                (".json", ".csv", ".txt", ".md")
+            ):
                 continue
             picked.append(f)
             acc += sz
@@ -669,13 +749,17 @@ def handler_snapshot(ctx: Ctx, spec: dict) -> None:
     missing = [f for f in chosen if not (dest / f["path"]).exists()]
     total = sum(f.get("size") or 0 for f in missing)  # already-kept files don't count
     if not ctx.can_spend(total):
-        rec.update(status="BLOCKED", notes=f"budget: need {total/1e9:.1f} GB new, left less")
+        rec.update(status="BLOCKED", notes=f"budget: need {total / 1e9:.1f} GB new, left less")
         return
     allow = [f["path"] for f in chosen]
     try:
         snapshot_download(
-            repo, repo_type="dataset", local_dir=dest, allow_patterns=allow,
-            token=TOKEN, max_workers=8,
+            repo,
+            repo_type="dataset",
+            local_dir=dest,
+            allow_patterns=allow,
+            token=TOKEN,
+            max_workers=8,
         )
     except Exception as err:  # noqa: BLE001
         if "gated" in str(err).lower() or "401" in str(err):
@@ -711,9 +795,13 @@ def handler_urls(ctx: Ctx, spec: dict) -> None:
             fn = url.split("?")[0].rstrip("/").split("/")[-1] or "download.bin"
             dest = dest_dir / fn
             if not dest.exists():
-                size = int(http_request(url, headers={"Range": "bytes=0-0"}).headers.get("Content-Range", "bytes 0-0/0").split("/")[-1])
+                size = int(
+                    http_request(url, headers={"Range": "bytes=0-0"})
+                    .headers.get("Content-Range", "bytes 0-0/0")
+                    .split("/")[-1]
+                )
                 if size and not ctx.can_spend(size):
-                    rec.update(status="BLOCKED", notes=f"budget: {url} is {size/1e9:.1f} GB")
+                    rec.update(status="BLOCKED", notes=f"budget: {url} is {size / 1e9:.1f} GB")
                     return
                 http_request(url, dest=dest)
             ctx.add_bytes(dest.stat().st_size)
@@ -769,10 +857,19 @@ def parse_khatt_paragraphs(ctx: Ctx, spec: dict, dest: Path) -> None:
             stem = m.name.rsplit("/", 1)[-1].rsplit(".", 1)[0]
             blob = t.extractfile(m).read()
             rel, w, h, _ = ctx.save_image(blob, name, "ar", stem)
-            ctx.emit(name, {
-                "id": row_id(name, rel), "source": name, "language": "ar",
-                "image": rel, "text": texts.get(stem), "boxes": None, "width": w, "height": h,
-            })
+            ctx.emit(
+                name,
+                {
+                    "id": row_id(name, rel),
+                    "source": name,
+                    "language": "ar",
+                    "image": rel,
+                    "text": texts.get(stem),
+                    "boxes": None,
+                    "width": w,
+                    "height": h,
+                },
+            )
             n += 1
 
 
@@ -808,11 +905,19 @@ def parse_hwr200(ctx: Ctx, spec: dict, dest: Path) -> None:
                 blob = z.read(m)
                 stem = m.rsplit("/", 1)[-1].rsplit(".", 1)[0]
                 rel, w, h, _ = ctx.save_image(blob, name, "ru", f"{writer}-{stem}")
-                ctx.emit(name, {
-                    "id": row_id(name, rel), "source": name, "language": "ru",
-                    "image": rel, "text": texts.get(writer), "boxes": None,
-                    "width": w, "height": h,
-                })
+                ctx.emit(
+                    name,
+                    {
+                        "id": row_id(name, rel),
+                        "source": name,
+                        "language": "ru",
+                        "image": rel,
+                        "text": texts.get(writer),
+                        "boxes": None,
+                        "width": w,
+                        "height": h,
+                    },
+                )
                 n += 1
         if n >= cap:
             break
@@ -837,15 +942,25 @@ def parse_nexdata5711(ctx: Ctx, spec: dict, dest: Path) -> None:
         if not items:
             continue
         blob = jpg.read_bytes()
-        rel, w, h, _ = ctx.save_image(blob, name, "ko", json_path.parent.name + "-" + json_path.stem)
+        rel, w, h, _ = ctx.save_image(
+            blob, name, "ko", json_path.parent.name + "-" + json_path.stem
+        )
         for j, it in enumerate(items):
             coords = it.get("coordinates") or []
             quad = [pt for poly in coords for pt in poly] if coords else None
-            ctx.emit(name, {
-                "id": row_id(name, rel, j), "source": name, "language": "ko",
-                "image": rel, "text": it.get("text"), "boxes": [quad] if quad else None,
-                "width": w, "height": h,
-            })
+            ctx.emit(
+                name,
+                {
+                    "id": row_id(name, rel, j),
+                    "source": name,
+                    "language": "ko",
+                    "image": rel,
+                    "text": it.get("text"),
+                    "boxes": [quad] if quad else None,
+                    "width": w,
+                    "height": h,
+                },
+            )
         n += 1
 
 
@@ -906,11 +1021,19 @@ def parse_icdar2015(ctx: Ctx, spec: dict, dest: Path) -> None:
                     quad = [[pts[i], pts[i + 1]] for i in range(0, 8, 2)]
                     if n >= cap or not ctx.can_spend(1 << 20):
                         break
-                    ctx.emit(name, {
-                        "id": row_id(name, rel, n), "source": name, "language": "en",
-                        "image": rel, "text": None if text == "###" else text,
-                        "boxes": [quad], "width": w, "height": h,
-                    })
+                    ctx.emit(
+                        name,
+                        {
+                            "id": row_id(name, rel, n),
+                            "source": name,
+                            "language": "en",
+                            "image": rel,
+                            "text": None if text == "###" else text,
+                            "boxes": [quad],
+                            "width": w,
+                            "height": h,
+                        },
+                    )
                     n += 1
 
 
@@ -919,7 +1042,6 @@ def parse_hiertext(ctx: Ctx, spec: dict, dest: Path) -> None:
     # GT from google-research-datasets/hiertext (already downloaded as urls)
     gts = list(dest.glob("*.jsonl.gz")) + list(dest.glob("*.jsonl"))
     images: dict[str, tuple[str, int, int]] = {}
-    from PIL import Image
 
     for tgz in [p for p in dest.glob("*.tgz")]:
         prefix = tgz.name.split(".")[0]
@@ -935,7 +1057,7 @@ def parse_hiertext(ctx: Ctx, spec: dict, dest: Path) -> None:
     for gt in gts:
         opener = gzip.open if gt.suffix == ".gz" else open
         with opener(gt, "rt", encoding="utf-8") as fh:
-            first = fh.read(4096)
+            fh.read(4096)
             fh.seek(0)
             anns = None
             try:
@@ -964,11 +1086,19 @@ def parse_hiertext(ctx: Ctx, spec: dict, dest: Path) -> None:
                         if len(verts) < 4:
                             continue
                         quad = [[float(x), float(y)] for x, y in verts[:4]]
-                        ctx.emit(name, {
-                            "id": row_id(name, rel, n), "source": name, "language": "en",
-                            "image": rel, "text": word.get("text"),
-                            "boxes": [quad], "width": w, "height": h,
-                        })
+                        ctx.emit(
+                            name,
+                            {
+                                "id": row_id(name, rel, n),
+                                "source": name,
+                                "language": "en",
+                                "image": rel,
+                                "text": word.get("text"),
+                                "boxes": [quad],
+                                "width": w,
+                                "height": h,
+                            },
+                        )
                         n += 1
 
 
@@ -976,9 +1106,10 @@ def parse_total_text(ctx: Ctx, spec: dict, dest: Path) -> None:
     name = spec["name"]
     hub = dest / "hub" if (dest / "hub").exists() else dest
     txt_dir = hub / "txt_format"
-    img_dirs = [d for d in (hub / "Images").iterdir() if d.is_dir()] if (hub / "Images").exists() else []
+    img_dirs = (
+        [d for d in (hub / "Images").iterdir() if d.is_dir()] if (hub / "Images").exists() else []
+    )
     cap = spec.get("cap", 8000)
-    from PIL import Image
     n = 0
     if txt_dir.exists():
         for tp in sorted(txt_dir.rglob("*.txt")):
@@ -1005,7 +1136,10 @@ def parse_total_text(ctx: Ctx, spec: dict, dest: Path) -> None:
                 if not line:
                     continue
                 # Total-Text txt format: x: [[..]], y: [[..]], ornt: [..], transcriptions: [u'..']
-                m = re.match(r"x:\s*\[\[([^\]]*)\]\],\s*y:\s*\[\[([^\]]*)\]\].*transcriptions:\s*\[u?'([^']*)'\]", line)
+                m = re.match(
+                    r"x:\s*\[\[([^\]]*)\]\],\s*y:\s*\[\[([^\]]*)\]\].*transcriptions:\s*\[u?'([^']*)'\]",
+                    line,
+                )
                 if not m:
                     continue
                 xs = [float(v) for v in m.group(1).split()]
@@ -1013,11 +1147,19 @@ def parse_total_text(ctx: Ctx, spec: dict, dest: Path) -> None:
                 if len(xs) < 4 or len(xs) != len(ys):
                     continue
                 pts = [[x, y] for x, y in zip(xs, ys)][:4]  # store as quad
-                ctx.emit(name, {
-                    "id": row_id(name, rel, n), "source": name, "language": "en",
-                    "image": rel, "text": m.group(3) or None, "boxes": [pts],
-                    "width": w, "height": h,
-                })
+                ctx.emit(
+                    name,
+                    {
+                        "id": row_id(name, rel, n),
+                        "source": name,
+                        "language": "en",
+                        "image": rel,
+                        "text": m.group(3) or None,
+                        "boxes": [pts],
+                        "width": w,
+                        "height": h,
+                    },
+                )
                 n += 1
 
 
@@ -1034,6 +1176,7 @@ def parse_textocr(ctx: Ctx, spec: dict, dest: Path) -> None:
     cap = spec.get("cap", 8000)
     n = 0
     from PIL import Image  # noqa: F401
+
     for jp in jsons:
         d = json.loads(jp.read_text(encoding="utf-8"))
         imgs = d.get("imgs", {})
@@ -1053,11 +1196,19 @@ def parse_textocr(ctx: Ctx, spec: dict, dest: Path) -> None:
             rel, w, h, _ = ctx.save_image(blob, name, "en", stem)
             pts = ann.get("points") or []
             quad = [[float(pts[i]), float(pts[i + 1])] for i in range(0, min(8, len(pts) - 1), 2)]
-            ctx.emit(name, {
-                "id": row_id(name, rel, aid), "source": name, "language": "en",
-                "image": rel, "text": ann.get("utf8_string"), "boxes": [quad] if quad else None,
-                "width": w, "height": h,
-            })
+            ctx.emit(
+                name,
+                {
+                    "id": row_id(name, rel, aid),
+                    "source": name,
+                    "language": "en",
+                    "image": rel,
+                    "text": ann.get("utf8_string"),
+                    "boxes": [quad] if quad else None,
+                    "width": w,
+                    "height": h,
+                },
+            )
             n += 1
 
 
@@ -1078,8 +1229,22 @@ def parse_indic_wild(ctx: Ctx, spec: dict, dest: Path) -> None:
         header = lines[0].lower()
         if "image" in header and ("text" in header or "label" in header or "transcript" in header):
             cols = lines[0].split(",")
-            i_img = next((i for i, c in enumerate(cols) if "image" in c.lower() or "path" in c.lower() or c.lower() == "file"), None)
-            i_txt = next((i for i, c in enumerate(cols) if "text" in c.lower() or "label" in c.lower() or "transcript" in c.lower()), None)
+            i_img = next(
+                (
+                    i
+                    for i, c in enumerate(cols)
+                    if "image" in c.lower() or "path" in c.lower() or c.lower() == "file"
+                ),
+                None,
+            )
+            i_txt = next(
+                (
+                    i
+                    for i, c in enumerate(cols)
+                    if "text" in c.lower() or "label" in c.lower() or "transcript" in c.lower()
+                ),
+                None,
+            )
             if i_img is not None and i_txt is not None:
                 for ln in lines[1:]:
                     parts = ln.split(",")
@@ -1100,18 +1265,26 @@ def parse_indic_wild(ctx: Ctx, spec: dict, dest: Path) -> None:
                 blob = t.extractfile(m).read()
                 stem = m.name.rsplit("/", 1)[-1].rsplit(".", 1)[0]
                 rel, w, h, _ = ctx.save_image(blob, name, lang, stem)
-                ctx.emit(name, {
-                    "id": row_id(name, rel), "source": name, "language": lang,
-                    "image": rel, "text": text_by_img.get(key) or text_by_img.get(m.name),
-                    "boxes": None, "width": w, "height": h,
-                })
+                ctx.emit(
+                    name,
+                    {
+                        "id": row_id(name, rel),
+                        "source": name,
+                        "language": lang,
+                        "image": rel,
+                        "text": text_by_img.get(key) or text_by_img.get(m.name),
+                        "boxes": None,
+                        "width": w,
+                        "height": h,
+                    },
+                )
                 n += 1
 
 
 class _ChainedShards(io.RawIOBase):
     """Read-only raw stream chaining several shard files, downloaded lazily."""
 
-    def __init__(self, shards: list[str], meta_dir: Path, repo: str, ctx: "Ctx", downloaded: list):
+    def __init__(self, shards: list[str], meta_dir: Path, repo: str, ctx: Ctx, downloaded: list):
         self.shards = shards
         self.meta_dir = meta_dir
         self.repo = repo
@@ -1188,7 +1361,9 @@ def parse_synthdog(ctx: Ctx, spec: dict) -> None:
     for jf in spec["jsonl_files"]:
         p = meta_dir / jf.split("/")[-1]
         if not p.exists():
-            p = Path(hf_hub_download(repo, jf, repo_type="dataset", token=TOKEN, local_dir=meta_dir))
+            p = Path(
+                hf_hub_download(repo, jf, repo_type="dataset", token=TOKEN, local_dir=meta_dir)
+            )
         rec.setdefault("archives", {})[jf] = sha256_file(p)
         with open(p, encoding="utf-8") as fh:
             for line in fh:
@@ -1228,10 +1403,19 @@ def parse_synthdog(ctx: Ctx, spec: dict) -> None:
                     blob = t.extractfile(m).read()
                     stem = m.name.rsplit("/", 1)[-1].rsplit(".", 1)[0]
                     rel, w, h, _ = ctx.save_image(blob, name, lang, stem)
-                    ctx.emit(name, {
-                        "id": row_id(name, rel), "source": name, "language": lang,
-                        "image": rel, "text": label, "boxes": None, "width": w, "height": h,
-                    })
+                    ctx.emit(
+                        name,
+                        {
+                            "id": row_id(name, rel),
+                            "source": name,
+                            "language": lang,
+                            "image": rel,
+                            "text": label,
+                            "boxes": None,
+                            "width": w,
+                            "height": h,
+                        },
+                    )
                     remaining[lang] -= 1
         except (tarfile.ReadError, EOFError) as err:
             rec.setdefault("notes", "")
@@ -1285,161 +1469,475 @@ def rukopys_boxes(row):
 
 SOURCES: list[dict] = [
     # ---------------- handwriting line/word sets (HF streaming) ----------- #
-    {"name": "iam_line", "handler": "hf_stream", "repo": "Teklia/IAM-line",
-     "language": "en", "cap": 9000, "splits": ["train", "validation", "test"], "license": "mit"},
-    {"name": "rimes_line", "handler": "hf_stream", "repo": "Teklia/RIMES-2011-line",
-     "language": "fr", "cap": 9000, "splits": ["train", "validation", "test"], "license": "mit"},
-    {"name": "casia_hwdb2_line", "handler": "hf_stream", "repo": "Teklia/CASIA-HWDB2-line",
-     "language": "zh", "cap": 12000, "splits": ["train"], "license": "mit"},
-    {"name": "khatt_lines", "handler": "hf_stream", "repo": "Teklia/KHATT_v1.0",
-     "language": "ar", "cap": 7000, "splits": ["train", "validation", "test"], "license": "mit"},
-    {"name": "thai_lines", "handler": "hf_stream", "repo": "iapp/thai_handwriting_dataset",
-     "language": "th", "cap": 12000, "splits": ["train"], "license": "apache-2.0"},
-    {"name": "de_lines", "handler": "hf_stream", "repo": "fhswf/german_handwriting",
-     "language": "de", "cap": 10854, "splits": ["train"], "license": "afl-3.0"},
-    {"name": "et_lines", "handler": "hf_stream", "repo": "Rahvusarhiiv/et_handwriting_recognition",
-     "language": "et", "cap": 20000, "splits": ["train"], "license": "cc0-1.0"},
-    {"name": "cs_synth", "handler": "hf_stream", "repo": "Empatixx/synth-text-recognition-cs",
-     "language": "cs", "cap": 12000, "splits": ["train"], "license": "not stated"},
-    {"name": "hi_lines", "handler": "hf_stream", "repo": "hari31416/hindi-english-line-ocr",
-     "config": "v4", "language": "hi", "cap": 8000, "splits": ["train"], "license": "other",
-     "text_fields": ["reference"]},
-    {"name": "vi_lines", "handler": "hf_stream", "repo": "HenryBui/vietnamese_handwriting_line_ocr",
-     "language": "vi", "cap": 8000, "splits": ["train"], "license": "not stated"},
-    {"name": "tr_words", "handler": "hf_stream", "repo": "orkungedik/ocr_turkish_word_dataset",
-     "language": "tr", "cap": 12000, "splits": ["train"], "license": "not stated"},
-    {"name": "it_words", "handler": "hf_stream", "repo": "rk574/i8n_ocr_italian_only",
-     "language": "it", "cap": 8000, "splits": ["train"], "license": "not stated"},
-    {"name": "pt_images", "handler": "hf_stream", "repo": "mazafard/portuguese-ocr-dataset",
-     "language": "pt", "cap": 8000, "splits": ["train", "validation", "test"], "license": "mit",
-     "text_fields": []},
-    {"name": "ko_notes", "handler": "hf_stream", "repo": "HumynLabs/Korean_Handwritten_Notes_Dataset",
-     "language": "ko", "cap": 6000, "splits": ["train"], "license": "cc-by-4.0", "text_fields": []},
-    {"name": "he_chars", "handler": "hf_stream", "repo": "sivan22/hebrew-handwritten-characters",
-     "language": "he", "cap": 4000, "splits": ["train"], "license": "cc-by-3.0",
-     "label_field": "label", "text_fields": []},
-    {"name": "kmnist_ja", "handler": "hf_stream", "repo": "tanganke/kmnist",
-     "language": "ja", "cap": 30000, "splits": ["train"], "license": "cc-by-sa-4.0",
-     "label_field": "label", "text_fields": []},
-    {"name": "pl_pages", "handler": "hf_stream", "repo": "brezgis/samogita-records",
-     "language": "pl", "cap": 350, "splits": ["train"], "license": "other", "text_fields": []},
-    {"name": "da_diem", "handler": "hf_stream", "repo": "RA-Data-Science/DiEm_HTR",
-     "language": "da", "cap": 6000, "splits": ["train"], "license": "cc-by-4.0",
-     "text_fields": ["alto"]},
-    {"name": "cocotext_v2_str", "handler": "hf_stream", "repo": "Bekhouche/COCO-Text_V2_STR",
-     "language": "en", "cap": 6000, "splits": ["train", "valid"], "license": "not stated"},
-    {"name": "cocotext_words", "handler": "hf_stream", "repo": "howard-hou/COCO-Text",
-     "language": "en", "cap": 9000, "splits": ["train", "validation"], "license": "not stated",
-     "text_fields": [], "box_fn": coco_boxes},
-    {"name": "evarest_ar", "handler": "hf_stream", "repo": "Melaraby/EvArEST-dataset-for-Arabic-scene-text-recognition",
-     "language": "ar", "cap": 4000, "splits": ["train", "validation", "test"],
-     "license": "bsd-3-clause", "image_field": "image_bytes", "text_fields": ["full_text"]},
-    {"name": "rukopys_uk", "handler": "hf_stream", "repo": "UkrainianCatholicUniversity/rukopys",
-     "config": "full", "language": "uk", "cap": 9000, "splits": ["train", "silver"],
-     "license": "cc-by-4.0", "text_fields": [], "box_fn": rukopys_boxes, "lang_field": None},
-
+    {
+        "name": "iam_line",
+        "handler": "hf_stream",
+        "repo": "Teklia/IAM-line",
+        "language": "en",
+        "cap": 9000,
+        "splits": ["train", "validation", "test"],
+        "license": "mit",
+    },
+    {
+        "name": "rimes_line",
+        "handler": "hf_stream",
+        "repo": "Teklia/RIMES-2011-line",
+        "language": "fr",
+        "cap": 9000,
+        "splits": ["train", "validation", "test"],
+        "license": "mit",
+    },
+    {
+        "name": "casia_hwdb2_line",
+        "handler": "hf_stream",
+        "repo": "Teklia/CASIA-HWDB2-line",
+        "language": "zh",
+        "cap": 12000,
+        "splits": ["train"],
+        "license": "mit",
+    },
+    {
+        "name": "khatt_lines",
+        "handler": "hf_stream",
+        "repo": "Teklia/KHATT_v1.0",
+        "language": "ar",
+        "cap": 7000,
+        "splits": ["train", "validation", "test"],
+        "license": "mit",
+    },
+    {
+        "name": "thai_lines",
+        "handler": "hf_stream",
+        "repo": "iapp/thai_handwriting_dataset",
+        "language": "th",
+        "cap": 12000,
+        "splits": ["train"],
+        "license": "apache-2.0",
+    },
+    {
+        "name": "de_lines",
+        "handler": "hf_stream",
+        "repo": "fhswf/german_handwriting",
+        "language": "de",
+        "cap": 10854,
+        "splits": ["train"],
+        "license": "afl-3.0",
+    },
+    {
+        "name": "et_lines",
+        "handler": "hf_stream",
+        "repo": "Rahvusarhiiv/et_handwriting_recognition",
+        "language": "et",
+        "cap": 20000,
+        "splits": ["train"],
+        "license": "cc0-1.0",
+    },
+    {
+        "name": "cs_synth",
+        "handler": "hf_stream",
+        "repo": "Empatixx/synth-text-recognition-cs",
+        "language": "cs",
+        "cap": 12000,
+        "splits": ["train"],
+        "license": "not stated",
+    },
+    {
+        "name": "hi_lines",
+        "handler": "hf_stream",
+        "repo": "hari31416/hindi-english-line-ocr",
+        "config": "v4",
+        "language": "hi",
+        "cap": 8000,
+        "splits": ["train"],
+        "license": "other",
+        "text_fields": ["reference"],
+    },
+    {
+        "name": "vi_lines",
+        "handler": "hf_stream",
+        "repo": "HenryBui/vietnamese_handwriting_line_ocr",
+        "language": "vi",
+        "cap": 8000,
+        "splits": ["train"],
+        "license": "not stated",
+    },
+    {
+        "name": "tr_words",
+        "handler": "hf_stream",
+        "repo": "orkungedik/ocr_turkish_word_dataset",
+        "language": "tr",
+        "cap": 12000,
+        "splits": ["train"],
+        "license": "not stated",
+    },
+    {
+        "name": "it_words",
+        "handler": "hf_stream",
+        "repo": "rk574/i8n_ocr_italian_only",
+        "language": "it",
+        "cap": 8000,
+        "splits": ["train"],
+        "license": "not stated",
+    },
+    {
+        "name": "pt_images",
+        "handler": "hf_stream",
+        "repo": "mazafard/portuguese-ocr-dataset",
+        "language": "pt",
+        "cap": 8000,
+        "splits": ["train", "validation", "test"],
+        "license": "mit",
+        "text_fields": [],
+    },
+    {
+        "name": "ko_notes",
+        "handler": "hf_stream",
+        "repo": "HumynLabs/Korean_Handwritten_Notes_Dataset",
+        "language": "ko",
+        "cap": 6000,
+        "splits": ["train"],
+        "license": "cc-by-4.0",
+        "text_fields": [],
+    },
+    {
+        "name": "he_chars",
+        "handler": "hf_stream",
+        "repo": "sivan22/hebrew-handwritten-characters",
+        "language": "he",
+        "cap": 4000,
+        "splits": ["train"],
+        "license": "cc-by-3.0",
+        "label_field": "label",
+        "text_fields": [],
+    },
+    {
+        "name": "kmnist_ja",
+        "handler": "hf_stream",
+        "repo": "tanganke/kmnist",
+        "language": "ja",
+        "cap": 30000,
+        "splits": ["train"],
+        "license": "cc-by-sa-4.0",
+        "label_field": "label",
+        "text_fields": [],
+    },
+    {
+        "name": "pl_pages",
+        "handler": "hf_stream",
+        "repo": "brezgis/samogita-records",
+        "language": "pl",
+        "cap": 350,
+        "splits": ["train"],
+        "license": "other",
+        "text_fields": [],
+    },
+    {
+        "name": "da_diem",
+        "handler": "hf_stream",
+        "repo": "RA-Data-Science/DiEm_HTR",
+        "language": "da",
+        "cap": 6000,
+        "splits": ["train"],
+        "license": "cc-by-4.0",
+        "text_fields": ["alto"],
+    },
+    {
+        "name": "cocotext_v2_str",
+        "handler": "hf_stream",
+        "repo": "Bekhouche/COCO-Text_V2_STR",
+        "language": "en",
+        "cap": 6000,
+        "splits": ["train", "valid"],
+        "license": "not stated",
+    },
+    {
+        "name": "cocotext_words",
+        "handler": "hf_stream",
+        "repo": "howard-hou/COCO-Text",
+        "language": "en",
+        "cap": 9000,
+        "splits": ["train", "validation"],
+        "license": "not stated",
+        "text_fields": [],
+        "box_fn": coco_boxes,
+    },
+    {
+        "name": "evarest_ar",
+        "handler": "hf_stream",
+        "repo": "Melaraby/EvArEST-dataset-for-Arabic-scene-text-recognition",
+        "language": "ar",
+        "cap": 4000,
+        "splits": ["train", "validation", "test"],
+        "license": "bsd-3-clause",
+        "image_field": "image_bytes",
+        "text_fields": ["full_text"],
+    },
+    {
+        "name": "rukopys_uk",
+        "handler": "hf_stream",
+        "repo": "UkrainianCatholicUniversity/rukopys",
+        "config": "full",
+        "language": "uk",
+        "cap": 9000,
+        "splits": ["train", "silver"],
+        "license": "cc-by-4.0",
+        "text_fields": [],
+        "box_fn": rukopys_boxes,
+        "lang_field": None,
+    },
     # ---------------- mega-set subsets ------------------------------------- #
-    {"name": "docatlas_subset", "handler": "hf_filter", "repo": "ahmedheakl/docatlas_instruct",
-     "lang_field": "language", "text_field": "markdown", "cap": 1200, "license": "cc-by-4.0",
-     "langs": TARGET_LANGS},
-    {"name": "synthdog_subset", "handler": "synthdog", "repo": "WueNLP/Synthdog-Multilingual-100",
-     "license": "apache-2.0", "cap": 2500, "langs": TARGET_LANGS,
-     "jsonl_files": ["synthdog_en.jsonl", "synthdog_ml.jsonl"],
-     "shard_groups": [
-         ["images_non_latin.tar.gz"],
-         [f"images.tar.gz.{s}" for s in
-          ["aa", "ab", "ac", "ad", "ae", "af", "ag", "ah", "ai", "aj", "ak", "al", "am", "an"]],
-     ]},
-
+    {
+        "name": "docatlas_subset",
+        "handler": "hf_filter",
+        "repo": "ahmedheakl/docatlas_instruct",
+        "lang_field": "language",
+        "text_field": "markdown",
+        "cap": 1200,
+        "license": "cc-by-4.0",
+        "langs": TARGET_LANGS,
+    },
+    {
+        "name": "synthdog_subset",
+        "handler": "synthdog",
+        "repo": "WueNLP/Synthdog-Multilingual-100",
+        "license": "apache-2.0",
+        "cap": 2500,
+        "langs": TARGET_LANGS,
+        "jsonl_files": ["synthdog_en.jsonl", "synthdog_ml.jsonl"],
+        "shard_groups": [
+            ["images_non_latin.tar.gz"],
+            [
+                f"images.tar.gz.{s}"
+                for s in [
+                    "aa",
+                    "ab",
+                    "ac",
+                    "ad",
+                    "ae",
+                    "af",
+                    "ag",
+                    "ah",
+                    "ai",
+                    "aj",
+                    "ak",
+                    "al",
+                    "am",
+                    "an",
+                ]
+            ],
+        ],
+    },
     # ---------------- snapshot + local parse ------------------------------- #
-    {"name": "khatt_paragraphs", "handler": "snapshot", "repo": "a-alnaggar/khatt-paragraphs",
-     "license": "apache-2.0", "cap": 2000, "parser": parse_khatt_paragraphs,
-     "patterns": ["khatt-paragraphs-images.tar.gz", "khatt-paragraphs-text.tar.gz"]},
-    {"name": "hwr200_ru", "handler": "snapshot", "repo": "AntiplagiatCompany/HWR200",
-     "license": "apache-2.0", "cap": 2500, "zips": ["hwr200_0_19.zip"],
-     "parser": parse_hwr200,
-     "patterns": ["annotations.zip", "hwr200_0_19.zip"]},
-    {"name": "nexdata5711_ko", "handler": "snapshot", "repo": "Nexdata-kr/5711-Images-Korean-Handwriting-OCR-Dataset",
-     "license": "not stated", "cap": 1500, "parser": parse_nexdata5711, "max_bytes": 3 * 1_000_000_000,
-     "patterns": [r".*\.json$", r".*\.jpg$"]},
-    {"name": "aarhus_da", "handler": "hf_stream", "repo": "aarhus-city-archives/historical-danish-handwriting",
-     "license": "cc-by-4.0", "cap": 4000, "splits": ["train"], "language": "da",
-     "text_fields": ["alto"]},
-    {"name": "el_lines", "handler": "hf_stream", "repo": "fffoivos/greek-ocr-lines",
-     "config": "real", "license": "not stated", "cap": 8000, "splits": ["train"],
-     "language": "el"},
-    {"name": "kat57_nordic", "handler": "record", "status": "SKIPPED", "license": "cc-by-4.0",
-     "notes": "tadad/kat57-ground-truth (sv/de/en/fr/da/no catalogue cards, 36 GB) has no per-row "
-              "language column (image/reference/lines only) -> cannot tag rows per language; "
-              "sv/da covered via docatlas + Synthdog + aarhus/DiEm instead"},
-    {"name": "indic_hw_wild_hi", "handler": "snapshot", "repo": "evanilalitha/IIIT-INDIC-HW-WILD",
-     "license": "other", "cap": 8000, "parser": parse_indic_wild, "max_bytes": 2_500_000_000,
-     "patterns": [r".*\.csv$", r"images/hindi/.*", r"images/.*\.tar$"], "language": "hi"},
-
+    {
+        "name": "khatt_paragraphs",
+        "handler": "snapshot",
+        "repo": "a-alnaggar/khatt-paragraphs",
+        "license": "apache-2.0",
+        "cap": 2000,
+        "parser": parse_khatt_paragraphs,
+        "patterns": ["khatt-paragraphs-images.tar.gz", "khatt-paragraphs-text.tar.gz"],
+    },
+    {
+        "name": "hwr200_ru",
+        "handler": "snapshot",
+        "repo": "AntiplagiatCompany/HWR200",
+        "license": "apache-2.0",
+        "cap": 2500,
+        "zips": ["hwr200_0_19.zip"],
+        "parser": parse_hwr200,
+        "patterns": ["annotations.zip", "hwr200_0_19.zip"],
+    },
+    {
+        "name": "nexdata5711_ko",
+        "handler": "snapshot",
+        "repo": "Nexdata-kr/5711-Images-Korean-Handwriting-OCR-Dataset",
+        "license": "not stated",
+        "cap": 1500,
+        "parser": parse_nexdata5711,
+        "max_bytes": 3 * 1_000_000_000,
+        "patterns": [r".*\.json$", r".*\.jpg$"],
+    },
+    {
+        "name": "aarhus_da",
+        "handler": "hf_stream",
+        "repo": "aarhus-city-archives/historical-danish-handwriting",
+        "license": "cc-by-4.0",
+        "cap": 4000,
+        "splits": ["train"],
+        "language": "da",
+        "text_fields": ["alto"],
+    },
+    {
+        "name": "el_lines",
+        "handler": "hf_stream",
+        "repo": "fffoivos/greek-ocr-lines",
+        "config": "real",
+        "license": "not stated",
+        "cap": 8000,
+        "splits": ["train"],
+        "language": "el",
+    },
+    {
+        "name": "kat57_nordic",
+        "handler": "record",
+        "status": "SKIPPED",
+        "license": "cc-by-4.0",
+        "notes": "tadad/kat57-ground-truth (sv/de/en/fr/da/no catalogue cards, 36 GB) has no per-row "
+        "language column (image/reference/lines only) -> cannot tag rows per language; "
+        "sv/da covered via docatlas + Synthdog + aarhus/DiEm instead",
+    },
+    {
+        "name": "indic_hw_wild_hi",
+        "handler": "snapshot",
+        "repo": "evanilalitha/IIIT-INDIC-HW-WILD",
+        "license": "other",
+        "cap": 8000,
+        "parser": parse_indic_wild,
+        "max_bytes": 2_500_000_000,
+        "patterns": [r".*\.csv$", r"images/hindi/.*", r"images/.*\.tar$"],
+        "language": "hi",
+    },
     # ---------------- direct URL archives ---------------------------------- #
-    {"name": "icdar2015_en", "handler": "urls", "license": "research (RRC ch=4)",
-     "urls": [
-         "https://huggingface.co/datasets/dlxjj/ICDAR2015/resolve/main/ch4_training_images.zip",
-         "https://huggingface.co/datasets/dlxjj/ICDAR2015/resolve/main/ch4_training_localization_transcription_gt.zip",
-         "https://huggingface.co/datasets/dlxjj/ICDAR2015/resolve/main/ch4_test_images.zip",
-         "https://huggingface.co/datasets/dlxjj/ICDAR2015/resolve/main/Challenge4_Test_Task1_GT.zip",
-     ],
-     "parser": parse_icdar2015, "cap": 12000},
-    {"name": "hiertext_en", "handler": "urls", "license": "research (RRC ch=18)",
-     "urls": [
-         "https://raw.githubusercontent.com/google-research-datasets/hiertext/main/gt/train.jsonl.gz",
-         "https://raw.githubusercontent.com/google-research-datasets/hiertext/main/gt/validation.jsonl.gz",
-         "https://raw.githubusercontent.com/google-research-datasets/hiertext/main/gt/test.jsonl.gz",
-         "https://huggingface.co/datasets/1398listener/Hiertext/resolve/main/train.tgz",
-         "https://huggingface.co/datasets/1398listener/Hiertext/resolve/main/test.tgz",
-     ],
-     "parser": parse_hiertext, "cap": 20000},
-    {"name": "total_text_en", "handler": "snapshot", "license": "not stated (original: CC BY-NC-SA)",
-     "repo": "yunusserhat/Total-Text-Dataset", "cap": 8000, "parser": parse_total_text,
-     "max_bytes": 3_000_000_000,
-     "patterns": [r"txt_format/.*", r"groundtruth_textregion/.*", r"Images/.*"]},
-    {"name": "textocr_en", "handler": "snapshot", "license": "cc-by-4.0 (annotations)",
-     "repo": "yunusserhat/TextOCR-Dataset", "cap": 8000, "parser": parse_textocr,
-     "max_bytes": 2_500_000_000,
-     "patterns": [r"TextOCR_.*\.json$", r"test_images/.*"]},
-
+    {
+        "name": "icdar2015_en",
+        "handler": "urls",
+        "license": "research (RRC ch=4)",
+        "urls": [
+            "https://huggingface.co/datasets/dlxjj/ICDAR2015/resolve/main/ch4_training_images.zip",
+            "https://huggingface.co/datasets/dlxjj/ICDAR2015/resolve/main/ch4_training_localization_transcription_gt.zip",
+            "https://huggingface.co/datasets/dlxjj/ICDAR2015/resolve/main/ch4_test_images.zip",
+            "https://huggingface.co/datasets/dlxjj/ICDAR2015/resolve/main/Challenge4_Test_Task1_GT.zip",
+        ],
+        "parser": parse_icdar2015,
+        "cap": 12000,
+    },
+    {
+        "name": "hiertext_en",
+        "handler": "urls",
+        "license": "research (RRC ch=18)",
+        "urls": [
+            "https://raw.githubusercontent.com/google-research-datasets/hiertext/main/gt/train.jsonl.gz",
+            "https://raw.githubusercontent.com/google-research-datasets/hiertext/main/gt/validation.jsonl.gz",
+            "https://raw.githubusercontent.com/google-research-datasets/hiertext/main/gt/test.jsonl.gz",
+            "https://huggingface.co/datasets/1398listener/Hiertext/resolve/main/train.tgz",
+            "https://huggingface.co/datasets/1398listener/Hiertext/resolve/main/test.tgz",
+        ],
+        "parser": parse_hiertext,
+        "cap": 20000,
+    },
+    {
+        "name": "total_text_en",
+        "handler": "snapshot",
+        "license": "not stated (original: CC BY-NC-SA)",
+        "repo": "yunusserhat/Total-Text-Dataset",
+        "cap": 8000,
+        "parser": parse_total_text,
+        "max_bytes": 3_000_000_000,
+        "patterns": [r"txt_format/.*", r"groundtruth_textregion/.*", r"Images/.*"],
+    },
+    {
+        "name": "textocr_en",
+        "handler": "snapshot",
+        "license": "cc-by-4.0 (annotations)",
+        "repo": "yunusserhat/TextOCR-Dataset",
+        "cap": 8000,
+        "parser": parse_textocr,
+        "max_bytes": 2_500_000_000,
+        "patterns": [r"TextOCR_.*\.json$", r"test_images/.*"],
+    },
     # ---------------- recorded-only (no download) -------------------------- #
-    {"name": "ivrit_ai_he", "handler": "record", "status": "GATED",
-     "gated_check": "ivrit-ai/hebrew-handwriting-ocr-benchmark", "license": "other",
-     "notes": "he line-level benchmark; needs HF gate acceptance (+HF_TOKEN)"},
-    {"name": "viet_htr_vi", "handler": "record", "status": "GATED",
-     "gated_check": "5CD-AI/VietHTR-Line", "license": "cc-by-nc-nd",
-     "notes": "60k vi lines; gated-manual; vi covered by HenryBui + mega-sets"},
-    {"name": "ocr_mlt_50m", "handler": "record", "status": "BLOCKED", "license": "apache-2.0",
-     "notes": "interfaze-ai/ocr-mlt-50m HF repo is a placeholder (50-row sample; all card links dead). "
-              "Full 50.2M pairs / ~2.3 TB not publicly hosted -> BLOCKED"},
-    {"name": "mlt2017", "handler": "record", "status": "NEEDS-REGISTRATION", "license": "research",
-     "notes": "ICDAR 2017 MLT ch=8 (9 langs, word-level language tags, ~12 GB): "
-              "https://rrc.cvc.uab.es/?ch=8&com=downloads (free RRC account)"},
-    {"name": "mlt2019", "handler": "record", "status": "NEEDS-REGISTRATION", "license": "research",
-     "notes": "ICDAR 2019 MLT ch=15 (10 langs incl. ar/bn/hi, ~12 GB real + 400k synth): "
-              "https://rrc.cvc.uab.es/?ch=15&com=downloads (free RRC account); synth mirror: "
-              "https://gas.graviti.com/dataset/graviti/MLT2019"},
-    {"name": "rrc_direct", "handler": "record", "status": "BLOCKED", "license": "research",
-     "notes": "rrc.cvc.uab.es refused direct connection from this host (bot-block) -> used HF mirrors "
-              "dlxjj/ICDAR2015 + 1398listener/Hiertext instead. Direct zips: "
-              "https://rrc.cvc.uab.es/downloads/ch4_training_images.zip etc."},
-    {"name": "pero_haczech_cs", "handler": "record", "status": "TODO", "license": "research",
-     "notes": "PERO / HaCzech not mirrored on HF; LINDAT registration: "
-              "https://lindat.mff.cuni.cz/repository/xmlui/handle/11234/1-3174 (HaCzech)"},
-    {"name": "scut_hccdoc_zh", "handler": "record", "status": "TODO", "license": "non-commercial form",
-     "notes": "12k camera-captured zh document photos: https://github.com/HCIILAB/SCUT-HCCDoc_Dataset_Release "
-              "(signed form; train set encrypted)"},
-    {"name": "khayyam_fa", "handler": "record", "status": "TODO", "license": "open",
-     "notes": "Khayyam Persian handwriting not on HF (only challenge poems). fa not in target-30; "
-              "alternatives on HF: MrFarahmand/DastKhat (cc-by-4.0), Reza2kn/persian-handwriting-pages-369k"},
-    {"name": "nust_uhwr_ur", "handler": "record", "status": "TODO", "license": "open",
-     "notes": "NUST-UHWR ur lines on Zenodo (record search 'NUST-UHWR'); ur not in target-30; "
-              "HF mirror: nubuwwat/khatme-nubuwwat-ocr-dataset (printed ur books)"},
-    {"name": "iiit_indic_hw_words", "handler": "record", "status": "TODO", "license": "research",
-     "notes": "IIIT-INDIC-HW-WORDS official: https://cvit.iiit.ac.in/research/projects/cvit-projects/"
-              "iiit-indic-hw-words (form). HF mirror used: evanilalitha/IIIT-INDIC-HW-WILD"},
+    {
+        "name": "ivrit_ai_he",
+        "handler": "record",
+        "status": "GATED",
+        "gated_check": "ivrit-ai/hebrew-handwriting-ocr-benchmark",
+        "license": "other",
+        "notes": "he line-level benchmark; needs HF gate acceptance (+HF_TOKEN)",
+    },
+    {
+        "name": "viet_htr_vi",
+        "handler": "record",
+        "status": "GATED",
+        "gated_check": "5CD-AI/VietHTR-Line",
+        "license": "cc-by-nc-nd",
+        "notes": "60k vi lines; gated-manual; vi covered by HenryBui + mega-sets",
+    },
+    {
+        "name": "ocr_mlt_50m",
+        "handler": "record",
+        "status": "BLOCKED",
+        "license": "apache-2.0",
+        "notes": "interfaze-ai/ocr-mlt-50m HF repo is a placeholder (50-row sample; all card links dead). "
+        "Full 50.2M pairs / ~2.3 TB not publicly hosted -> BLOCKED",
+    },
+    {
+        "name": "mlt2017",
+        "handler": "record",
+        "status": "NEEDS-REGISTRATION",
+        "license": "research",
+        "notes": "ICDAR 2017 MLT ch=8 (9 langs, word-level language tags, ~12 GB): "
+        "https://rrc.cvc.uab.es/?ch=8&com=downloads (free RRC account)",
+    },
+    {
+        "name": "mlt2019",
+        "handler": "record",
+        "status": "NEEDS-REGISTRATION",
+        "license": "research",
+        "notes": "ICDAR 2019 MLT ch=15 (10 langs incl. ar/bn/hi, ~12 GB real + 400k synth): "
+        "https://rrc.cvc.uab.es/?ch=15&com=downloads (free RRC account); synth mirror: "
+        "https://gas.graviti.com/dataset/graviti/MLT2019",
+    },
+    {
+        "name": "rrc_direct",
+        "handler": "record",
+        "status": "BLOCKED",
+        "license": "research",
+        "notes": "rrc.cvc.uab.es refused direct connection from this host (bot-block) -> used HF mirrors "
+        "dlxjj/ICDAR2015 + 1398listener/Hiertext instead. Direct zips: "
+        "https://rrc.cvc.uab.es/downloads/ch4_training_images.zip etc.",
+    },
+    {
+        "name": "pero_haczech_cs",
+        "handler": "record",
+        "status": "TODO",
+        "license": "research",
+        "notes": "PERO / HaCzech not mirrored on HF; LINDAT registration: "
+        "https://lindat.mff.cuni.cz/repository/xmlui/handle/11234/1-3174 (HaCzech)",
+    },
+    {
+        "name": "scut_hccdoc_zh",
+        "handler": "record",
+        "status": "TODO",
+        "license": "non-commercial form",
+        "notes": "12k camera-captured zh document photos: https://github.com/HCIILAB/SCUT-HCCDoc_Dataset_Release "
+        "(signed form; train set encrypted)",
+    },
+    {
+        "name": "khayyam_fa",
+        "handler": "record",
+        "status": "TODO",
+        "license": "open",
+        "notes": "Khayyam Persian handwriting not on HF (only challenge poems). fa not in target-30; "
+        "alternatives on HF: MrFarahmand/DastKhat (cc-by-4.0), Reza2kn/persian-handwriting-pages-369k",
+    },
+    {
+        "name": "nust_uhwr_ur",
+        "handler": "record",
+        "status": "TODO",
+        "license": "open",
+        "notes": "NUST-UHWR ur lines on Zenodo (record search 'NUST-UHWR'); ur not in target-30; "
+        "HF mirror: nubuwwat/khatme-nubuwwat-ocr-dataset (printed ur books)",
+    },
+    {
+        "name": "iiit_indic_hw_words",
+        "handler": "record",
+        "status": "TODO",
+        "license": "research",
+        "notes": "IIIT-INDIC-HW-WORDS official: https://cvit.iiit.ac.in/research/projects/cvit-projects/"
+        "iiit-indic-hw-words (form). HF mirror used: evanilalitha/IIIT-INDIC-HW-WILD",
+    },
 ]
+
 
 def handler_hf_files_khatt(ctx: Ctx, spec: dict) -> None:
     """johnlockejrr/KHATT_v1.0_dataset: raw line jpgs + *_ids.txt / *_text.txt."""
@@ -1494,10 +1992,19 @@ def handler_hf_files_khatt(ctx: Ctx, spec: dict) -> None:
                 continue
             blob = img_path.read_bytes()
             rel, w, h, _ = ctx.save_image(blob, name, "ar", iid.replace("/", "-"))
-            ctx.emit(name, {
-                "id": row_id(name, rel), "source": name, "language": "ar",
-                "image": rel, "text": texts.get(iid), "boxes": None, "width": w, "height": h,
-            })
+            ctx.emit(
+                name,
+                {
+                    "id": row_id(name, rel),
+                    "source": name,
+                    "language": "ar",
+                    "image": rel,
+                    "text": texts.get(iid),
+                    "boxes": None,
+                    "width": w,
+                    "height": h,
+                },
+            )
             n += 1
     rec["rows"] = sum(ctx._lang_counts.get(name, {}).values())
     rec["langs"] = ctx._lang_counts.get(name, {})
@@ -1542,7 +2049,11 @@ def write_registry(ctx: Ctx) -> None:
             url = spec["urls"][0].rsplit("/", 1)[0] + "/"
         else:
             url = spec.get("notes", "")[:80]
-        path = f"data/raw/{name}" if (RAW_DIR / name).exists() else "data/processed/rows/%s.jsonl" % name
+        path = (
+            f"data/raw/{name}"
+            if (RAW_DIR / name).exists()
+            else "data/processed/rows/%s.jsonl" % name
+        )
         size = rec.get("bytes", 0)
         img_dir = IMAGES_DIR / name
         if img_dir.exists():
@@ -1562,7 +2073,7 @@ def write_registry(ctx: Ctx) -> None:
         sha_str = "; ".join(f"`{k}`={v[:12]}…" for k, v in list(shas.items())[:6])
         lic = spec.get("license", "-")
         lines.append(
-            f"| {name} | {url} | {lic} | `{path}` | {size/1e9:.2f} GB | {rows} | {status} | {sha_str} | {notes} |"
+            f"| {name} | {url} | {lic} | `{path}` | {size / 1e9:.2f} GB | {rows} | {status} | {sha_str} | {notes} |"
         )
     lines += [
         "",
@@ -1601,8 +2112,10 @@ def main() -> int:
     ctx = Ctx(budget_gb=args.budget_gb, force=args.force)
     only = set(args.only.split(",")) if args.only else None
     skip = set(args.skip.split(",")) if args.skip else set()
-    print(f"budget: {args.budget_gb:.0f} GB; disk now: {ctx.disk_usage()/1e9:.2f} GB; "
-          f"HF_TOKEN={'set' if TOKEN else 'NOT set'}")
+    print(
+        f"budget: {args.budget_gb:.0f} GB; disk now: {ctx.disk_usage() / 1e9:.2f} GB; "
+        f"HF_TOKEN={'set' if TOKEN else 'NOT set'}"
+    )
     for spec in SOURCES:
         name = spec["name"]
         if only and name not in only:
@@ -1626,8 +2139,10 @@ def main() -> int:
             traceback.print_exc()
             print(f"   ERROR: {err}", file=sys.stderr)
         rec = ctx.src(name)
-        print(f"   -> {rec.get('status')} rows={rec.get('rows', 0)} "
-              f"langs={len(rec.get('langs', {}))} ({time.time()-t0:.0f}s)")
+        print(
+            f"   -> {rec.get('status')} rows={rec.get('rows', 0)} "
+            f"langs={len(rec.get('langs', {}))} ({time.time() - t0:.0f}s)"
+        )
         ctx.save_state()
     ctx.close()
     # reconcile state with what is actually on disk (rows files are the source of truth)
@@ -1647,7 +2162,8 @@ def main() -> int:
                 counts[lang] = counts.get(lang, 0) + 1
                 total += 1
         rec = ctx.state["sources"].setdefault(
-            name, {"status": "PENDING", "rows": 0, "bytes": 0, "langs": {}, "archives": {}, "notes": ""}
+            name,
+            {"status": "PENDING", "rows": 0, "bytes": 0, "langs": {}, "archives": {}, "notes": ""},
         )
         rec["rows"] = total
         rec["langs"] = counts
@@ -1662,9 +2178,9 @@ def main() -> int:
         for lang, cnt in (rec.get("langs") or {}).items():
             per_lang[lang] = per_lang.get(lang, 0) + cnt
     print("per-language rows:", json.dumps({k: per_lang[k] for k in TARGET_LANGS if k in per_lang}))
-    missing = [l for l in TARGET_LANGS if per_lang.get(l, 0) == 0]
+    missing = [lang for lang in TARGET_LANGS if per_lang.get(lang, 0) == 0]
     print("missing languages:", missing)
-    print(f"total disk: {ctx.disk_usage()/1e9:.2f} GB")
+    print(f"total disk: {ctx.disk_usage() / 1e9:.2f} GB")
     return 0
 
 

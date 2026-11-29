@@ -13,9 +13,10 @@ Pełny plan: [PLAN.md](PLAN.md) · katalog datasetów: [docs/data-catalog.md](do
 ```bash
 make setup        # uv sync --extra dev (środowisko lekkie, bez ML)
 make setup-ml     # + torch / paddleocr — na maszynie z GPU
+python download.py  # pobierz dane P0 (72+ GB; opcje: --list, --only, --budget-gb; szczegóły w docs/DOWNLOADING.md)
+make data         # zbuduj manifest danych (data/processed/manifest.jsonl)
 make lint         # ruff check + format check
 make test         # pytest
-make data         # zbuduj manifest danych
 make train        # trening (configs/*.yaml)
 make eval         # ewaluacja
 make serve        # demo API (FastAPI)
