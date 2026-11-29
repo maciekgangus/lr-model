@@ -31,21 +31,26 @@ uv sync --extra dev --extra ml --extra serve
 
 if [ "$SKIP_DOWNLOAD" -eq 0 ]; then
   log "download datasets P0 (budget-capped) + P1"
-  uv run --with huggingface_hub --with datasets python download.py -- --budget-gb "${BUDGET_GB:-80}"
-  uv run --with huggingface_hub --with datasets python scripts/download_p1.py || log "P1 had failures (recorded in REGISTRY.md) — continuing"
+  uv run --with huggingface_hub --with datasets python download.py --budget-gb "${BUDGET_GB:-80}"
+  uv run --with huggingface_hub --with datasets python scripts/download_p1.py --budget-gb "${BUDGET_GB:-80}" || log "P1 had failures (recorded in REGISTRY.md) — continuing"
 else
   log "skipping download"
 fi
 
-log "build manifest + splits"
+log "build manifest"
 make data
-uv run python -m lr_model.data.splits --max-per-lang-train "${MAX_PER_LANG:-20000}"
 
 log "augmentation sample over manifest (inpainting pipeline)"
 uv run python scripts/run_augmentation.py \
   --detector "${DETECTOR:-paddleocr}" --inpainter "${INPAINTER:-lama}" \
   --limit-per-lang "${AUG_PER_LANG:-50}" --seed 0 || log "augmentation failed — continuing without it"
 make data  # re-merge augmented rows
+
+log "splits (after augmentation, so augmented rows land in train)"
+uv run python -m lr_model.data.splits --max-per-lang-train "${MAX_PER_LANG:-20000}"
+
+log "preprocess cache (one-time resize -> fast data loading)"
+uv run python -m lr_model.data.cache --config "${CONFIG:-configs/example.yaml}"
 
 log "train"
 if [ "$SMOKE" -eq 1 ]; then

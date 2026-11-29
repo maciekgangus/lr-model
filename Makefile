@@ -1,4 +1,4 @@
-.PHONY: setup setup-ml lint format test clean data splits augment train train-paddle eval serve
+.PHONY: setup setup-ml lint format test clean data splits augment cache train train-hgnet train-mobilevit smoke bench eval serve
 
 setup:
 	uv sync --extra dev
@@ -21,7 +21,10 @@ data:
 	uv run python -m lr_model.data.build_manifest
 
 splits:
-	uv run python -m lr_model.data.splits
+	uv run python -m lr_model.data.splits --max-per-lang-train 20000
+
+cache:
+	uv run python -m lr_model.data.cache --config configs/example.yaml
 
 augment:
 	uv run python scripts/run_augmentation.py
@@ -29,14 +32,23 @@ augment:
 train:
 	uv run python -m lr_model.train.train --config configs/example.yaml
 
-train-paddle:
-	uv run python -m lr_model.train.train_paddle --config configs/paddle.yaml
+train-hgnet:
+	uv run python -m lr_model.train.train --config configs/hgnetv2.yaml
+
+train-mobilevit:
+	uv run python -m lr_model.train.train --config configs/mobilevit.yaml
+
+smoke:
+	uv run python -m lr_model.train.train --config configs/example.yaml --smoke
+
+bench:
+	uv run python scripts/benchmark.py
 
 eval:
 	uv run python -m lr_model.eval.evaluate
 
 serve:
-	uv run uvicorn lr_model.api.app:app --reload
+	uv run uvicorn --factory lr_model.api.app:create_app_from_env --port 8000
 
 clean:
 	find . -type d -name __pycache__ -prune -exec rm -rf {} +
