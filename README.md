@@ -12,20 +12,25 @@ Pełny plan: [PLAN.md](PLAN.md) · katalog datasetów: [docs/data-catalog.md](do
 
 ```bash
 make setup        # uv sync --extra dev (środowisko lekkie, bez ML)
-make setup-ml     # + torch / paddleocr — na maszynie z GPU
+make setup-ml     # + torch / timm / fastapi — na maszynie z GPU
 python download.py  # pobierz dane P0 (72+ GB; opcje: --list, --only, --budget-gb; szczegóły w docs/DOWNLOADING.md)
-python scripts/download_p1.py -- --list   # kolejna runda źródeł (P1: rejestracje/gated/większe capy)
+python scripts/download_p1.py --list   # kolejna runda źródeł (P1: rejestracje/gated/większe capy)
 make data         # zbuduj manifest danych (data/processed/manifest.jsonl)
-make splits       # split train/val/test per źródło (bez leakage) + balans klas
-make augment      # augmentacja inpaintingowa próbki manifestu -> rows/augmented.jsonl
+make augment      # (opcjonalnie) augmentacja inpaintingowa -> wiersze source=augmented (tylko train)
+make splits       # split train/val/test per źródło i per strona (bez leakage) + cap 20k / język
+make cache        # jednorazowy resize obrazów do 384 px (szybkie epoki)
 make lint         # ruff check + format check
 make test         # pytest
-make train        # trening baseline CNN (configs/example.yaml)
-make train-paddle # model B: PaddleOCR backbone bez dekodera (configs/paddle.yaml)
-make eval         # ewaluacja: macro-F1, per-language F1, confusion.png
-make serve        # demo API (FastAPI)
+make smoke        # 1-epokowy test całego toru treningowego
+make bench        # pomiar img/s (GPU + ładowanie danych) -> experiments/benchmark.json
+make train        # model A: baseline CNN (configs/example.yaml)
+make train-hgnet  # model B: PP-HGNetV2-B4, rodzina backbone'u PP-OCRv5 (configs/hgnetv2.yaml)
+make train-mobilevit  # model C: MobileViTv2 (configs/mobilevit.yaml)
+make eval         # ewaluacja: macro-F1, per-language F1, per-source acc, confusion.png
+make serve        # demo API (FastAPI, MODEL_DIR=experiments/<run>)
 ```
 
+Trening lokalny i estymata czasu: [docs/LOCAL-TRAINING.md](docs/LOCAL-TRAINING.md).
 Trening end-to-end na wynajętym GPU (per-sekunda): `bash scripts/gpu_run.sh` — szczegóły w [docs/GPU-RUN.md](docs/GPU-RUN.md).
 
 ## Struktura
@@ -35,7 +40,7 @@ configs/            # YAML-e eksperymentów
 src/lr_model/
   data/             # loadery, manifesty, split train/val/test
   augment/          # detekcja OCR -> inpainting -> render tekstu
-  models/           # baseline CNN, PaddleOCR bez dekodera, lekkie ViT
+  models/           # baseline CNN, PP-HGNetV2 (model B), MobileViT
   train/ eval/      # pętla treningowa / ewaluacja
   api/              # FastAPI demo
 data/               # gitignored — dane przez DVC / HF datasets

@@ -1,0 +1,47 @@
+# Trening lokalny (RTX 5070 Ti 16 GB, Ryzen 7 7800X3D, 64 GB RAM)
+
+## Kolejność
+
+```bash
+make setup-ml                     # torch cu13 (sm_120 OK), timm, fastapi
+uv run --with huggingface_hub --with datasets python download.py          # P0 (~73 GB)
+HF_TOKEN=$(cat ~/.cache/huggingface/token) \
+  uv run --with huggingface_hub --with datasets python download.py --only ivrit_ai_he,viet_htr_vi
+make data                         # manifest
+make splits                       # split per źródło/stronie, cap 20k / język
+make cache                        # jednorazowy resize -> data/processed/cache/s384
+make smoke                        # 1 epoka na 512 próbkach — test całego toru
+make train                        # model A: baseline CNN (30 epok)
+make train-hgnet                  # model B: PP-HGNetV2-B4 (15 epok)
+make train-mobilevit              # model C: MobileViTv2 (15 epok)
+make eval                         # test: macro-F1, per-język, per-źródło, confusion
+MODEL_DIR=experiments/hgnetv2_b4 make serve   # POST /predict
+```
+
+Augmentacja inpaintingowa (`make augment`) przed `make splits` — wiersze
+`source=augmented` trafiają wyłącznie do train.
+
+## Przepustowość (zmierzone `make bench` + krótkie runy, 384 px, bf16)
+
+| model | parametry | GPU sam (syntetyczne) | end-to-end (cache + augment) | VRAM |
+|---|---|---|---|---|
+| baseline_cnn (bs 128) | 0.2 M | ~4850 img/s | ~2000 img/s (limit: loader) | 2.1 GB |
+| hgnetv2_b4 (bs 64) | 17.8 M | ~560 img/s | ~350–550 img/s | 8.1 GB |
+| mobilevit (bs 64) | 4.4 M | ~370 img/s | ~300–370 img/s | 12.9 GB |
+
+Dane: bez cache ~9 ms/wiersz/rdzeń (dekodowanie oryginału) ≈ 1300 wierszy/s na
+12 procesach; z cache ~1.2 ms ≈ 8700 wierszy/s — dlatego `make cache`.
+
+## Estymata czasu (N_train ≈ 200 k po capie 20 k / język)
+
+| etap | czas |
+|---|---|
+| `make cache` (≈300 k wierszy, strony wolniejsze niż linie) | ~5–15 min, raz |
+| model A, 30 epok × ~1.7 min | **~1 h** |
+| model B, 15 epok × ~6–9.5 min | **~1.5–2.5 h** |
+| model C, 15 epok × ~9–11 min | **~2.5 h** |
+| ewaluacja testu (~85 k wierszy) | ~1–3 min / model |
+
+Liczby z linii odręcznych (pierwsze pobrane źródła); dla stron (docatlas,
+synthdog, HWR200) koszt jest tylko w jednorazowym cache — trening czyta już
+384-px JPEG-i, więc estymata epok się nie zmienia.

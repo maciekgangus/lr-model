@@ -4,6 +4,10 @@ remove its DB head and put a language-classification head on the backbone
 feature map (global pool -> linear -> num_classes), plus an optional script
 head for the hierarchical script->language setup.
 
+NOT FUNCTIONAL (kept for reference): uses the PaddleOCR 2.x API and builds
+its head lazily after the optimizer — see lr_model.train.train_paddle. Model B
+runs in torch as ``hgnetv2``.
+
 paddle/paddleocr are imported lazily — this module imports fine without the
 ``ml`` extra; training runs on the GPU box via
 ``uv run python -m lr_model.train.train_paddle``.
