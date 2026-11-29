@@ -1846,21 +1846,30 @@ SOURCES: list[dict] = [
         "patterns": [r"TextOCR_.*\.json$", r"test_images/.*"],
     },
     # ---------------- recorded-only (no download) -------------------------- #
+    # gated HF sets: real downloads once the gate is accepted on the dataset
+    # page AND HF_TOKEN is set; otherwise the handler records them as GATED
     {
         "name": "ivrit_ai_he",
-        "handler": "record",
-        "status": "GATED",
-        "gated_check": "ivrit-ai/hebrew-handwriting-ocr-benchmark",
+        "handler": "hf_stream",
+        "repo": "ivrit-ai/hebrew-handwriting-ocr-benchmark",
+        "config": "lines",
+        "language": "he",
+        "cap": 20000,
+        "splits": ["test"],
+        "text_fields": ["text", "transcription", "label"],
         "license": "other",
-        "notes": "he line-level benchmark; needs HF gate acceptance (+HF_TOKEN)",
+        "notes": "he line-level benchmark; accept the gate on the HF page + set HF_TOKEN",
     },
     {
         "name": "viet_htr_vi",
-        "handler": "record",
-        "status": "GATED",
-        "gated_check": "5CD-AI/VietHTR-Line",
+        "handler": "hf_stream",
+        "repo": "5CD-AI/VietHTR-Line",
+        "language": "vi",
+        "cap": 20000,
+        "splits": ["train"],
         "license": "cc-by-nc-nd",
-        "notes": "60k vi lines; gated-manual; vi covered by HenryBui + mega-sets",
+        "notes": "60k vi lines (CC BY-NC-ND: train only, no redistribution); "
+        "accept the gate on the HF page + set HF_TOKEN",
     },
     {
         "name": "ocr_mlt_50m",
