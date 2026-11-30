@@ -262,6 +262,7 @@ class Ctx:
         now = time.time()
         if self._usage_cache >= 0 and now - self._usage_at < 5.0:
             return self._usage_cache
+        self.downloaded_now = 0  # fresh scan below sees everything written so far
         total = 0
         for base in (RAW_DIR, PROCESSED_DIR):
             for p in base.rglob("*"):
@@ -275,7 +276,12 @@ class Ctx:
         return total
 
     def can_spend(self, n: int) -> bool:
-        return self.disk_usage() + self.downloaded_now + n < self.budget_bytes
+        # disk_usage() already includes files fetched in this run; adding
+        # downloaded_now as well double-counted them and exhausted the budget
+        # at ~half of it. downloaded_now now only covers bytes written since the
+        # last (cached, <=5 s old) scan — disk_usage() resets it on rescan.
+        usage = self.disk_usage()
+        return usage + self.downloaded_now + n < self.budget_bytes
 
     def add_bytes(self, n: int) -> None:
         self.downloaded_now += n
@@ -2132,7 +2138,8 @@ def main() -> int:
         if name in skip:
             continue
         rec = ctx.src(name)
-        if rec.get("status") == "OK" and not args.force:
+        # OK with 0 rows = cut short (e.g. budget) -> retry instead of skipping
+        if rec.get("status") == "OK" and rec.get("rows", 0) > 0 and not args.force:
             print(f"== {name}: already OK ({rec.get('rows', 0)} rows), skipping")
             continue
         print(f"== {name} ({spec['handler']}) ...", flush=True)
