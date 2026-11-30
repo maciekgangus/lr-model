@@ -62,3 +62,20 @@ Większość źródeł jest jednojęzyczna, a val to wycinek tych samych źróde
 model może rozpoznawać *zbiór* (skaner, tło, styl), a nie język. Patrz na
 `per_source_acc` w `eval_test.md`: liczą się wielojęzyczne źródła (docatlas,
 synthdog) i zbiory in-the-wild (test-only), nie samo val macro-F1.
+
+## Measured results (RTX 5070 Ti, 260k train rows, 384 px)
+
+| | A `baseline_cnn` (30 ep) | B `hgnetv2_b4` (15 ep) |
+|---|---|---|
+| wall time | 58 min | ~2.3 h (~570 img/s alone) |
+| val macro-F1 / acc | 0.812 / 0.914 | 0.980 / 0.990 |
+| test macro-F1 / acc (all) | 0.620 / 0.320 | 0.753 / 0.350 |
+| synthdog (multilingual, same style) | 0.756 | 0.972 |
+| docatlas (multilingual) | 0.746 | 0.949 |
+| single-source-per-language sets | 0.97–1.00 | 0.99–1.00 |
+| in-the-wild scene text (hiertext, icdar2015, cocotext, total_text, evarest) | ~0.00 | ~0.00–0.02 |
+
+The single-source numbers mostly measure dataset identification (see the
+shortcut caveat above). Multilingual sources are the honest language-ID metric.
+In-the-wild scene sets are test-only by design and fail completely, so some of
+them need to go into training before the model is usable on photos.
