@@ -189,12 +189,15 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--config", default="configs/example.yaml")
     ap.add_argument("--run-name", default=None)
     ap.add_argument("--epochs", type=int, default=None)
+    ap.add_argument("--workers", type=int, default=None, help="override train.num_workers")
     ap.add_argument("--smoke", action="store_true", help="tiny run: 1 epoch, 512 train samples")
     args = ap.parse_args(argv)
 
     cfg = TrainConfig.from_yaml(args.config, run_name=args.run_name)
     if args.epochs:
         cfg.train["epochs"] = args.epochs
+    if args.workers is not None:
+        cfg.train["num_workers"] = args.workers
     if args.smoke:
         cfg.train.update(
             epochs=1, max_train_samples=512, max_val_samples=256, batch_size=32, num_workers=4
