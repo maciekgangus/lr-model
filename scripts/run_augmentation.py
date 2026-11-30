@@ -32,6 +32,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
+import cv2  # noqa: E402
 import numpy as np  # noqa: E402
 
 from lr_model.augment.detect import get_detector  # noqa: E402
@@ -52,10 +53,27 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--limit-per-lang", type=int, default=100)
     ap.add_argument("--limit", type=int, default=None, help="global cap on images")
     ap.add_argument("--out", default=str(AUG_IMAGES))
-    ap.add_argument("--detector", default="auto", choices=["auto", "paddleocr", "mock"])
+    ap.add_argument(
+        "--detector", default="paddledet", choices=["auto", "paddledet", "paddleocr", "mock"]
+    )
     ap.add_argument("--inpainter", default="telea")
+    ap.add_argument("--max-quads", type=int, default=48, help="quads re-rendered per image")
+    ap.add_argument(
+        "--max-side",
+        type=int,
+        default=1280,
+        help="downscale inputs to this long side first (the model sees 384 px; "
+        "full-res pages make detection + inpainting ~10x slower)",
+    )
     ap.add_argument("--handwriting-prob", type=float, default=0.5)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument(
+        "--target-weighting",
+        default="inverse",
+        choices=["uniform", "inverse"],
+        help="how to pick the target language: uniform, or ~1/count(lang) in the "
+        "manifest so augmentation fills the thinnest classes first",
+    )
     ap.add_argument(
         "--langs", default="", help="comma-separated source langs to process (default: all)"
     )
@@ -75,6 +93,16 @@ def main(argv: list[str] | None = None) -> int:
         seen_images.add(r["image"])
         by_lang[r["language"]].append(r)
 
+    lang_counts = {lang: 0 for lang in TARGET_LANGS}
+    for r in rows:
+        if r["language"] in lang_counts:
+            lang_counts[r["language"]] += 1
+
+    def target_weight(lang: str) -> float:
+        if args.target_weighting == "uniform":
+            return 1.0
+        return 1.0 / (lang_counts.get(lang, 0) + 50)  # +50: smooth, avoid inf
+
     rng = random.Random(args.seed)
     selected: list[tuple[dict, str]] = []  # (row, target_lang)
     wanted = set(args.langs.split(",")) if args.langs else None
@@ -85,7 +113,8 @@ def main(argv: list[str] | None = None) -> int:
         rng.shuffle(pool)
         for row in pool[: args.limit_per_lang]:
             others = [other for other in TARGET_LANGS if other != lang]
-            selected.append((row, rng.choice(others)))
+            weights = [target_weight(o) for o in others]
+            selected.append((row, rng.choices(others, weights=weights, k=1)[0]))
         if args.limit and len(selected) >= args.limit:
             break
     if args.limit:
@@ -103,6 +132,8 @@ def main(argv: list[str] | None = None) -> int:
 
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
+    tmp_dir = PROCESSED_DIR / "augmented_tmp"  # downscaled inputs (outside images/)
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     detector = get_detector(args.detector)
     inpainter = (
         get_inpainter(args.inpainter, radius=4)
@@ -122,11 +153,26 @@ def main(argv: list[str] | None = None) -> int:
                 n_skip += 1
                 continue
             img_path = PROCESSED_DIR / row["image"]
+            src = cv2.imread(str(img_path), cv2.IMREAD_COLOR)
+            if src is None:
+                continue
+            if max(src.shape[:2]) > args.max_side:
+                scale = args.max_side / max(src.shape[:2])
+                src = cv2.resize(
+                    src,
+                    (round(src.shape[1] * scale), round(src.shape[0] * scale)),
+                    interpolation=cv2.INTER_AREA,
+                )
+                img_path = tmp_dir / f"{hashlib.sha1(aug_id.encode()).hexdigest()[:20]}.png"
+                cv2.imwrite(str(img_path), src)
             cfg = PipelineConfig(
                 input=str(img_path),
                 out=str(out_dir),
                 target_langs=[target_lang],
                 limit=1,
+                # erase-all wipes every quad: re-render all of them, otherwise
+                # pages come out nearly blank under the target-language label
+                max_quads_per_image=args.max_quads,
                 detector=args.detector,
                 inpainter=args.inpainter,
                 handwriting_prob=args.handwriting_prob,
@@ -135,6 +181,8 @@ def main(argv: list[str] | None = None) -> int:
             )
             records = process_image(img_path, cfg, detector, inpainter, corpus, font_pool, np_rng)
             ok = [r for r in records if r.get("status") == "ok"]
+            if img_path.parent == tmp_dir:
+                img_path.unlink(missing_ok=True)
             if not ok:
                 continue
             out_image = Path(ok[0]["out_image"]).resolve()
@@ -146,8 +194,6 @@ def main(argv: list[str] | None = None) -> int:
             if not str(rel).startswith("images/"):
                 print(f"  skip: manifest paths must start with images/: {rel}")
                 continue
-            import cv2  # local: only needed to read back the real output size
-
             out_img = cv2.imread(str(out_image))
             if out_img is None:
                 continue

@@ -30,7 +30,7 @@ corpora:
 	uv run python -m lr_model.augment.sentences --download
 
 augment: data/corpora/sentences.jsonl
-	uv run python scripts/run_augmentation.py --detector paddleocr --inpainter telea --limit-per-lang 500
+	uv run python scripts/run_augmentation.py --detector paddledet --inpainter telea --limit-per-lang 500
 
 data/corpora/sentences.jsonl:
 	uv run python -m lr_model.augment.sentences --download

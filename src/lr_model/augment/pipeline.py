@@ -122,6 +122,8 @@ def process_image(
     if not quads:
         return [{**base, "status": "no_quads"}]
 
+    all_quads = quads  # erase-all must also wipe slivers we will not render into,
+    # otherwise small source-language text survives under the target label
     quads = [q for q in quads if q.area >= cfg.min_quad_area and q.height >= 10]
     if not quads:
         return [{**base, "status": "no_usable_quads"}]
@@ -131,7 +133,7 @@ def process_image(
     else:
         selected = quads
 
-    mask_targets = quads if cfg.erase_all else selected
+    mask_targets = all_quads if cfg.erase_all else selected
     mask = build_mask(img.shape, mask_targets, dilate=cfg.dilate, feather=cfg.feather)
     coverage = float((mask > 0.5).mean())
     if coverage >= cfg.bg_fill_coverage:

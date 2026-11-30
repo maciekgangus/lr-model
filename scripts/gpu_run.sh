@@ -43,7 +43,7 @@ make data
 log "augmentation sample over manifest (inpainting pipeline)"
 uv run python -m lr_model.augment.sentences --download   # Tatoeba corpora (target-language text)
 uv run python scripts/run_augmentation.py \
-  --detector "${DETECTOR:-paddleocr}" --inpainter "${INPAINTER:-telea}" \
+  --detector "${DETECTOR:-paddledet}" --inpainter "${INPAINTER:-telea}" \
   --limit-per-lang "${AUG_PER_LANG:-50}" --seed 0 || log "augmentation failed — continuing without it"
 make data  # re-merge augmented rows
 

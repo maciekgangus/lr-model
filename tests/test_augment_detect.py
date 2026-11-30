@@ -75,7 +75,7 @@ def test_mock_backend_ignores_blank_image() -> None:
 def test_get_detector_auto_falls_back_to_mock_without_paddle() -> None:
     det = get_detector("auto")
     if paddleocr_available():
-        assert det.name == "paddleocr"
+        assert det.name == "paddledet"  # detection-only is the fast default
     else:
         assert det.name == "mock"
 

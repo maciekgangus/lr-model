@@ -188,12 +188,47 @@ class MockBackend:
         return quads
 
 
+class PaddleDetBackend:
+    """Detection-only PP-OCRv5 (``paddleocr.TextDetection``), no recognition.
+
+    The augmentation only needs the quads; the full PaddleOCR pipeline also
+    recognises every line (+ orientation models) and is ~100x slower on CPU
+    (~40 s vs ~0.4 s per page). ``Quad.text`` stays None.
+    """
+
+    name = "paddledet"
+
+    def __init__(self, model_name: str = "PP-OCRv5_mobile_det", **kwargs) -> None:
+        if not paddleocr_available():
+            raise RuntimeError("PaddleDetBackend requires paddleocr + paddlepaddle")
+        from paddleocr import TextDetection  # lazy import
+
+        kwargs.setdefault("enable_mkldnn", False)  # see PaddleOCRBackend
+        self._det = TextDetection(model_name=model_name, **kwargs)
+
+    def detect(self, image_bgr: np.ndarray) -> list[Quad]:
+        quads: list[Quad] = []
+        for item in self._det.predict(image_bgr) or []:
+            polys = item.get("dt_polys")
+            scores = item.get("dt_scores")
+            polys = [] if polys is None else list(polys)
+            scores = [1.0] * len(polys) if scores is None else list(scores)
+            for poly, score in zip(polys, scores):
+                pts = np.asarray(poly, dtype=np.float32)
+                if pts.shape == (4, 2):
+                    quads.append(Quad(pts, None, float(score)))
+        quads.sort(key=lambda q: float(q.points[:, 1].mean()))
+        return quads
+
+
 def get_detector(name: str = "auto", **kwargs) -> DetectionBackend:
-    """Factory. ``auto`` picks paddleocr when installed, else the mock backend."""
+    """Factory. ``auto`` picks paddledet when installed, else the mock backend."""
     if name == "auto":
-        name = "paddleocr" if paddleocr_available() else "mock"
+        name = "paddledet" if paddleocr_available() else "mock"
     if name == "paddleocr":
         return PaddleOCRBackend(**kwargs)
+    if name == "paddledet":
+        return PaddleDetBackend(**kwargs)
     if name == "mock":
         return MockBackend(**kwargs)
-    raise ValueError(f"unknown detector backend: {name!r} (expected auto|paddleocr|mock)")
+    raise ValueError(f"unknown detector backend: {name!r} (expected auto|paddledet|paddleocr|mock)")
