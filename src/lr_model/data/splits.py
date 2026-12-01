@@ -8,8 +8,14 @@ Rules (see PLAN.md section 6):
   train for class balancing;
 - deterministic (seeded).
 
+- optional ``--holdout-sources``: whole sources moved to a separate
+  ``holdout`` split. With mostly one source per language, val/test are slices
+  of the training sources and largely measure *dataset* identity; a source the
+  model never saw (for a language it did see from another source) is the
+  honest cross-source language-ID check.
+
 Run: ``uv run python -m lr_model.data.splits`` (writes
-``data/processed/splits/{train,val,test}.jsonl`` + ``splits_report.json``).
+``data/processed/splits/{train,val,test[,holdout]}.jsonl`` + ``splits_report.json``).
 """
 
 from __future__ import annotations
@@ -67,8 +73,11 @@ def build_splits(
     test_ratio: float = 0.10,
     seed: int = 42,
     max_per_lang_train: int | None = None,
+    holdout_sources: tuple[str, ...] | list[str] = (),
 ) -> dict[str, list[dict]]:
-    """Return {"train": [...], "val": [...], "test": [...]}.
+    """Return {"train": [...], "val": [...], "test": [...]} (+ "holdout" if requested).
+
+    Sources named in ``holdout_sources`` go entirely to the ``holdout`` split.
 
     Per source: test-source rows all go to test; train-only sources
     (augmentation output) all go to train; other rows are grouped by
@@ -82,8 +91,17 @@ def build_splits(
     for r in rows:
         by_source[r["source"]].append(r)
 
+    holdout = set(holdout_sources)
+    unknown = holdout - by_source.keys()
+    if unknown:
+        raise ValueError(f"holdout sources not in manifest: {sorted(unknown)}")
     splits: dict[str, list[dict]] = {k: [] for k in SPLIT_NAMES}
+    if holdout:
+        splits["holdout"] = []
     for source, srows in sorted(by_source.items()):
+        if source in holdout:
+            splits["holdout"].extend(srows)
+            continue
         if is_test_source(source):
             splits["test"].extend(srows)
             continue
@@ -121,7 +139,7 @@ def build_splits(
             capped.extend(lrows)
         splits["train"] = capped
 
-    for k in SPLIT_NAMES:
+    for k in splits:
         rng.shuffle(splits[k])
     return splits
 
@@ -162,6 +180,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--test-ratio", type=float, default=0.10)
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--max-per-lang-train", type=int, default=None)
+    ap.add_argument(
+        "--holdout-sources",
+        default="",
+        help="comma-separated sources moved entirely to a separate 'holdout' split",
+    )
     args = ap.parse_args(argv)
 
     rows = load_manifest(args.manifest)
@@ -171,9 +194,10 @@ def main(argv: list[str] | None = None) -> int:
         test_ratio=args.test_ratio,
         seed=args.seed,
         max_per_lang_train=args.max_per_lang_train,
+        holdout_sources=[s for s in args.holdout_sources.split(",") if s],
     )
     report = write_splits(splits, args.out_dir)
-    for name in SPLIT_NAMES:
+    for name in splits:
         r = report[name]
         n_src = len(r["per_source"])
         print(f"{name}: {r['rows']} rows, {n_src} sources, missing: {r['missing_languages']}")

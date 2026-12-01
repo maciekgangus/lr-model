@@ -134,3 +134,20 @@ def test_augmented_rows_are_train_only():
     ]
     splits = build_splits(rows, seed=0)
     assert len(splits["train"]) == 100 and not splits["val"] and not splits["test"]
+
+
+def test_holdout_sources_go_to_separate_split():
+    rows = _rows(50)
+    splits = build_splits(rows, holdout_sources=["rimes_line"])
+    assert {r["source"] for r in splits["holdout"]} == {"rimes_line"}
+    assert len(splits["holdout"]) == 50
+    for name in ("train", "val", "test"):
+        assert all(r["source"] != "rimes_line" for r in splits[name])
+    assert "holdout" not in build_splits(rows)
+
+
+def test_unknown_holdout_source_raises():
+    import pytest
+
+    with pytest.raises(ValueError):
+        build_splits(_rows(5), holdout_sources=["nope"])
