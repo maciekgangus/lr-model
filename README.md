@@ -32,6 +32,7 @@ make serve        # demo API (FastAPI, MODEL_DIR=experiments/<run>)
 
 Trening lokalny i estymata czasu: [docs/LOCAL-TRAINING.md](docs/LOCAL-TRAINING.md).
 Trening end-to-end na wynajętym GPU (per-sekunda): `bash scripts/gpu_run.sh` — szczegóły w [docs/GPU-RUN.md](docs/GPU-RUN.md).
+Albo interaktywnie: [notebooks/train.ipynb](notebooks/train.ipynb) — notebook odpalający skrypty `.py` krok po kroku (dane pobierasz sam: `python download.py`).
 
 ## Struktura
 
