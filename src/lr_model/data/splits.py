@@ -24,13 +24,12 @@ from lr_model.data.build_manifest import MANIFEST_PATH, PROCESSED_DIR, TARGET_LA
 
 SPLITS_DIR = PROCESSED_DIR / "splits"
 
-# Sources that are in-the-wild benchmarks -> test-only (never trained on).
+# Held-out in-the-wild benchmarks -> test-only (never trained on). Everything
+# else (incl. COCO-Text / Total-Text / HierText / TextOCR scene text) is split
+# normally per image, so the model actually trains on in-the-wild text too —
+# without these in train we would be training on handwriting only.
 TEST_SOURCE_HINTS = (
     "icdar2015",
-    "cocotext",
-    "total_text",
-    "hiertext",
-    "textocr",
     "evarest",
     "mlt",
     "rects",

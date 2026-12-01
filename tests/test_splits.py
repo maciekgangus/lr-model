@@ -15,7 +15,8 @@ def _rows(n_per_source=100):
     for src, langs in {
         "iam_line": ["en"],
         "rimes_line": ["fr"],
-        "cocotext_words": ["en"],  # test-only source
+        "cocotext_words": ["en"],  # scene-text: split normally (lands in train too)
+        "icdar2015_en": ["en"],  # held-out wild benchmark: test-only
         "docatlas_subset": ["en", "pl", "de", "zh"],
     }.items():
         for i in range(n_per_source):
@@ -36,15 +37,27 @@ def _rows(n_per_source=100):
 
 
 def test_test_sources_go_entirely_to_test():
-    assert is_test_source("cocotext_words")
     assert is_test_source("icdar2015_en")
+    assert is_test_source("evarest_ar")
+    assert not is_test_source("cocotext_words")
     assert not is_test_source("iam_line")
     splits = build_splits(_rows(), val_ratio=0.1, test_ratio=0.1)
+    assert not any(r["source"] == "icdar2015_en" for r in splits["train"] + splits["val"])
     assert all(
-        r["source"] == "cocotext_words" for r in splits["test"] if r["source"] == "cocotext_words"
+        r["source"] == "icdar2015_en" for r in splits["test"] if r["source"] == "icdar2015_en"
     )
-    assert not any(r["source"] == "cocotext_words" for r in splits["train"])
-    assert not any(r["source"] == "cocotext_words" for r in splits["val"])
+
+
+def test_scene_text_lands_in_train_not_only_test():
+    # regression: with all wild sources test-only, training was handwriting-only
+    splits = build_splits(_rows(), val_ratio=0.1, test_ratio=0.1)
+    train_sources = {r["source"] for r in splits["train"]}
+    assert "cocotext_words" in train_sources
+    # but no page image may cross splits
+    owner: dict[str, str] = {}
+    for name, srows in splits.items():
+        for r in srows:
+            assert owner.setdefault(r["image"], name) == name
 
 
 def test_no_row_leakage_between_splits():
