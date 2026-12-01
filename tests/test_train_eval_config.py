@@ -42,6 +42,22 @@ def test_models_importable_without_torch():
         build.build_model({"name": "nope"})
 
 
+def test_partial_yaml_keeps_new_default_keys(tmp_path):
+    p = tmp_path / "c.yaml"
+    p.write_text("train: {epochs: 3}\n", encoding="utf-8")
+    cfg = TrainConfig.from_yaml(p)
+    assert cfg.train["epochs"] == 3
+    assert cfg.train["sampler"] == "sqrt_inv"  # default survives a partial section
+
+
+def test_class_balanced_weights_upweight_rare_classes():
+    from lr_model.train.train import class_balanced_weights
+
+    w = class_balanced_weights([0] * 100 + [1] * 4)
+    assert w[-1] > w[0]
+    assert abs(sum(w[:100]) / sum(w[100:]) - 5.0) < 1e-6  # sqrt(100/4)
+
+
 def test_dataset_label_map():
     from lr_model.data.dataset import label_map
 

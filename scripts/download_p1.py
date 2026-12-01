@@ -108,6 +108,8 @@ def main() -> int:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import download_p0 as dp0
 
+    if sys.argv[1:2] == ["--"]:  # allow `download_p1.py -- --list`
+        del sys.argv[1]
     added = apply_p1(dp0)
     print(f"P1 applied — new sources: {added}")
     return dp0.main()
