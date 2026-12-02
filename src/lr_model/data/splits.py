@@ -43,7 +43,8 @@ TEST_SOURCE_HINTS = (
 )
 
 # Synthetic rows derived from other images -> train-only (never val/test).
-TRAIN_ONLY_SOURCES = ("augmented",)
+# Matched as a prefix: "augmented" (inpainting), "augmented_format", ...
+TRAIN_ONLY_PREFIX = "augmented"
 
 SPLIT_NAMES = ("train", "val", "test")
 
@@ -64,7 +65,7 @@ def is_test_source(source: str) -> bool:
 
 
 def is_train_only_source(source: str) -> bool:
-    return source.lower() in TRAIN_ONLY_SOURCES
+    return source.lower().startswith(TRAIN_ONLY_PREFIX)
 
 
 def build_splits(
@@ -128,16 +129,22 @@ def build_splits(
                 splits["train"].extend(g)
 
     if max_per_lang_train:
+        # cap real rows only; derived (train-only) rows are added on top, so
+        # adding augmentation never changes which real rows are kept
         per_lang: dict[str, list[dict]] = defaultdict(list)
+        derived: list[dict] = []
         for r in splits["train"]:
-            per_lang[r["language"]].append(r)
+            if is_train_only_source(r["source"]):
+                derived.append(r)
+            else:
+                per_lang[r["language"]].append(r)
         capped: list[dict] = []
         for lang, lrows in per_lang.items():
             if len(lrows) > max_per_lang_train:
                 rng.shuffle(lrows)
                 lrows = lrows[:max_per_lang_train]
             capped.extend(lrows)
-        splits["train"] = capped
+        splits["train"] = capped + derived
 
     for k in splits:
         rng.shuffle(splits[k])

@@ -151,3 +151,27 @@ def test_unknown_holdout_source_raises():
 
     with pytest.raises(ValueError):
         build_splits(_rows(5), holdout_sources=["nope"])
+
+
+def test_train_only_prefix_and_cap_exemption():
+    from lr_model.data.splits import is_train_only_source
+
+    assert is_train_only_source("augmented")
+    assert is_train_only_source("augmented_format")
+    assert not is_train_only_source("iam_line")
+    base = _rows(50)
+    aug = [
+        {**r, "id": f"aug-{r['id']}", "source": "augmented_format"}
+        for r in base
+        if r["source"] == "iam_line"
+    ]
+    plain = build_splits(base, max_per_lang_train=10)
+    mixed = build_splits(base + aug, max_per_lang_train=10)
+    # derived rows bypass the cap and never reach val/test
+    assert sum(r["source"] == "augmented_format" for r in mixed["train"]) == len(aug)
+    for name in ("val", "test"):
+        assert all(r["source"] != "augmented_format" for r in mixed[name])
+    # adding derived rows changes nothing about which real rows land where
+    for name in ("train", "val", "test"):
+        real = sorted(r["id"] for r in mixed[name] if r["source"] != "augmented_format")
+        assert real == sorted(r["id"] for r in plain[name])
