@@ -37,3 +37,21 @@ def test_clean_rows_relabels_drops_and_keeps():
     assert stats["drop_no_letters"] == 1
     assert stats["drop_source:pl_pages"] == 1
     assert rows[1]["language"] == "hi"  # input rows are not mutated
+
+
+def test_cross_source_overlap_flags_reuploads():
+    """A source re-uploaded under a new name is flagged; unrelated sources are not."""
+    from lr_model.data.build_manifest import cross_source_overlap
+
+    texts = [f"handschrift zeile nummer {i}" for i in range(20)]
+    rows = [{"language": "de", "source": "a", "text": t} for t in texts]
+    rows += [{"language": "de", "source": "b", "text": t.upper()} for t in texts[:10]]
+    rows += [{"language": "de", "source": "c", "text": f"anderer text {i} hier"} for i in range(20)]
+    rows += [{"language": "de", "source": "augmented_format", "text": t} for t in texts]
+    assert cross_source_overlap(rows) == [("de", "a", "b", 1.0)]
+
+
+def test_duplicate_sources_are_dropped():
+    from lr_model.data.build_manifest import DROP_SOURCES
+
+    assert {"ar_khatt_lines", "de_fhswf_lines", "th_hw_textdisjoint", "ru_hw_pages"} <= DROP_SOURCES
