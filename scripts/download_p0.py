@@ -824,7 +824,10 @@ def handler_urls(ctx: Ctx, spec: dict) -> None:
     archives = {}
     try:
         for url in spec["urls"]:
-            fn = url.split("?")[0].rstrip("/").split("/")[-1] or "download.bin"
+            fn = (
+                re.sub(r"/content$", "", url.split("?")[0].rstrip("/")).split("/")[-1]
+                or "download.bin"
+            )
             dest = dest_dir / fn
             if not dest.exists():
                 size = int(
@@ -1028,6 +1031,85 @@ def parse_iiit_hw_words(ctx: Ctx, spec: dict, dest: Path) -> None:
                     },
                 )
                 n += 1
+
+
+def parse_alto_lines(ctx: Ctx, spec: dict, dest: Path) -> None:
+    """Zip of page images + ALTO XML (same stem): crop every ``TextLine`` box.
+
+    Text = the line's ``String/@CONTENT`` joined by spaces. At most
+    ``lines_per_page`` lines per page, so the cap spreads over many pages/hands.
+    """
+    import xml.etree.ElementTree as ET
+
+    from PIL import Image
+
+    name, lang = spec["name"], spec["language"]
+    cap, per_page = spec.get("cap", 12000), spec.get("lines_per_page", 12)
+    n = 0
+    for zp in sorted(dest.glob("*.zip")):
+        with zipfile.ZipFile(zp) as zf:
+            names = set(zf.namelist())
+            for xml_name in sorted(x for x in names if x.lower().endswith(".xml")):
+                if n >= cap or not ctx.can_spend(8 << 20):
+                    return
+                stem = xml_name.rsplit(".", 1)[0]
+                img_name = next(
+                    (
+                        stem + e
+                        for e in (".jpg", ".jpeg", ".png", ".tif", ".JPG")
+                        if stem + e in names
+                    ),
+                    None,
+                )
+                if img_name is None:
+                    continue
+                try:
+                    root = ET.fromstring(zf.read(xml_name))
+                    page = Image.open(io.BytesIO(zf.read(img_name))).convert("RGB")
+                except Exception:  # noqa: BLE001
+                    continue
+                k = 0
+                for el in root.iter():
+                    if not el.tag.endswith("TextLine") or k >= per_page or n >= cap:
+                        continue
+                    words = [s.get("CONTENT", "") for s in el.iter() if s.tag.endswith("String")]
+                    text = " ".join(w for w in words if w).strip()
+                    try:
+                        x, y = float(el.get("HPOS")), float(el.get("VPOS"))
+                        w, h = float(el.get("WIDTH")), float(el.get("HEIGHT"))
+                    except (TypeError, ValueError):
+                        continue
+                    if len(text) < 3 or w < 2 * h or h < 12:
+                        continue
+                    pad = 0.15 * h
+                    box = (
+                        max(0, x - pad),
+                        max(0, y - pad),
+                        min(page.width, x + w + pad),
+                        min(page.height, y + h + pad),
+                    )
+                    crop = page.crop(tuple(int(v) for v in box))
+                    try:
+                        rel, cw, ch, _ = ctx.save_pil(
+                            crop, name, lang, f"{Path(stem).name}-{el.get('ID', k)}"
+                        )
+                    except OSError:
+                        continue
+                    ctx.emit(
+                        name,
+                        {
+                            "id": row_id(name, rel, n),
+                            "source": name,
+                            "language": lang,
+                            "image": rel,
+                            "text": text[:2000],
+                            "boxes": None,
+                            "width": cw,
+                            "height": ch,
+                        },
+                    )
+                    k += 1
+                    n += 1
 
 
 def parse_icdar2015(ctx: Ctx, spec: dict, dest: Path) -> None:
@@ -1864,7 +1946,17 @@ SOURCES: list[dict] = [
         "text_fields": ["text"],
         "license": "not stated",
     },
-    # ---------------- P2c: deep search (HF native-language/org sweep, 2026-12-02)
+    # ---------------- P2c: deep search (+ HTR-United / Zenodo) (HF native-language/org sweep, 2026-12-02)
+    {
+        "name": "he_biblia_lines",
+        "handler": "urls",
+        "license": "cc-by-nc-sa-4.0 (BiblIA, zenodo 5167263)",
+        "language": "he",
+        "urls": ["https://zenodo.org/api/records/5167263/files/BiblIA_dataset.zip/content"],
+        "parser": parse_alto_lines,
+        "cap": 12000,
+        "lines_per_page": 40,
+    },
     {
         "name": "de_fhswf_lines",
         "handler": "hf_stream",
