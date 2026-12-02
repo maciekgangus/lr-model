@@ -51,3 +51,17 @@ def test_preprocess_modes():
 def test_cache_dir_per_mode():
     assert cache_dir_for(384).name == "s384"
     assert cache_dir_for(384, "block").name == "s384_block"
+
+
+def test_drop_sources_removes_children():
+    from lr_model.train.train import drop_sources
+
+    rows = [
+        {"id": "a", "source": "x"},
+        {"id": "b", "source": "y"},
+        {"id": "c", "source": "augmented_format", "parent_id": "a"},
+        {"id": "d", "source": "augmented_format", "parent_id": ["b", "a"]},
+        {"id": "e", "source": "augmented_format", "parent_id": "b"},
+    ]
+    assert [r["id"] for r in drop_sources(rows, {"x"})] == ["b", "e"]
+    assert drop_sources(rows, set()) == rows
