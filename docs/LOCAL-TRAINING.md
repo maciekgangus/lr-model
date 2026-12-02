@@ -162,9 +162,30 @@ identical to round 1, and 0 augmented rows have an eval parent.
 - Stopped after this one round, as fixed beforehand, so the holdout does not
   become a dev set.
 
-**Bottom line.** All models are far above chance in-source. Cross-source, B
-beats chance overall (balanced 0.29 vs 0.0625) and clearly so for vi and da.
-It is at or below chance for hi and he, whose test sources come in a format
-the training data never shows. Use `experiments/hgnetv2_b4_fmt` (or `_hw`, which
-is equal within noise) and read any number from in-source test as dataset
-identification, not language ID.
+**Baselines on this holdout.** 1/16 is too generous a reference: a constant
+"always `vi`" predictor gets balanced acc **0.25** (it is right on all 7028
+vi rows) and {da, hi, he, vi} macro-F1 **0.151** (vi F1 0.60, others 0).
+Measured with these, from `eval_holdout.json`:
+
+| | A r1 | A r2 | B r1 | B r2 | C r1 | always-vi |
+|---|---|---|---|---|---|---|
+| balanced holdout acc | 0.237 | 0.132 | 0.283 | **0.294** | 0.248 | 0.25 |
+| macro-F1 over {da, hi, he, vi} | 0.243 | 0.127 | 0.246 | **0.287** | 0.243 | 0.151 |
+| `vi` precision | 0.52 | 0.33 | 0.54 | 0.55 | 0.50 | 0.43 |
+
+`vi` precision of ~0.55 shows `vi` working as a catch-all: hi/he handwriting
+lands there. The cleanest cross-source evidence is `da_diem`: B r2 predicts
+`da` for 206 of 975 pages against ~61 expected by chance, with no catch-all
+involved.
+
+**Bottom line.**
+- In-source, every model is far above chance (~99.9 % test acc), but that
+  number mostly identifies the dataset.
+- Cross-source, the gain is modest. B r2 is the best model (macro-F1₄ 0.287
+  vs 0.151 for always-vi), driven by da and by vi recall, with vi partly
+  inflated by the catch-all.
+- hi/he fail because training has no handwritten Devanagari and no
+  handwritten Hebrew line.
+- Use `experiments/hgnetv2_b4_fmt`.
+- C round 2 (`mobilevit_v2_fmt`) was still training when this was written.
+  Its reports land in `experiments/mobilevit_v2_fmt/eval_{test,holdout}.md`.
