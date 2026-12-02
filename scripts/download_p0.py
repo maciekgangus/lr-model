@@ -93,6 +93,26 @@ TARGET_LANGS = [
 TARGET_SET = set(TARGET_LANGS)
 # ISO 639-2/639-1 aliases seen in the wild -> our ISO 639-1 target codes
 LANG_ALIASES = {
+    # ISO 639-3 / B codes (e.g. CATMuS)
+    "deu": "de",
+    "ger": "de",
+    "fra": "fr",
+    "fre": "fr",
+    "eng": "en",
+    "ita": "it",
+    "spa": "es",
+    "por": "pt",
+    "nld": "nl",
+    "dut": "nl",
+    "swe": "sv",
+    "pol": "pl",
+    "ces": "cs",
+    "cze": "cs",
+    "slk": "sk",
+    "hun": "hu",
+    "dan": "da",
+    "ara": "ar",
+    "heb": "he",
     "iw": "he",
     "in": "id",
     "ji": "yi",
@@ -480,6 +500,7 @@ def handler_hf_stream(ctx: Ctx, spec: dict) -> None:
     lang_field = spec.get("lang_field")
     label_field = spec.get("label_field")
     image_field = spec.get("image_field", "image")
+    where = spec.get("where", {})  # field -> required value (row filter)
     box_fn = spec.get("box_fn")
     rec = ctx.src(name)
     try:
@@ -525,6 +546,8 @@ def handler_hf_stream(ctx: Ctx, spec: dict) -> None:
             for i, row in enumerate(rows):
                 if total >= cap or not ctx.can_spend(1 << 20):
                     break
+                if any(row.get(k) != v for k, v in where.items()):
+                    continue
                 lang = norm_lang(row.get(lang_field)) if lang_field else default_lang
                 if lang is None:
                     continue
@@ -1840,6 +1863,79 @@ SOURCES: list[dict] = [
         "splits": ["train", "validation", "test"],
         "text_fields": ["text"],
         "license": "not stated",
+    },
+    # ---------------- P2c: deep search (HF native-language/org sweep, 2026-12-02)
+    {
+        "name": "de_fhswf_lines",
+        "handler": "hf_stream",
+        "repo": "fhswf/german_handwriting",
+        "language": "de",
+        "cap": 12000,
+        "splits": ["train"],
+        "text_fields": ["text"],
+        "license": "afl-3.0",
+    },
+    {
+        "name": "de_kurrent_xix_lines",
+        "handler": "hf_stream",
+        "repo": "dh-unibe/image-text_kurrent-xix-lines",
+        "language": "de",
+        "cap": 8000,
+        "splits": ["train"],
+        "text_fields": ["text"],
+        "license": "mit",
+    },
+    {
+        "name": "ar_khatt_lines",
+        "handler": "hf_stream",
+        "repo": "Teklia/KHATT_v1.0",
+        "language": "ar",
+        "cap": 12000,
+        "splits": ["train", "validation", "test"],
+        "text_fields": ["text"],
+        "license": "research-only",
+    },
+    {
+        "name": "catmus_modern_hw",
+        "handler": "hf_stream",
+        "repo": "CATMuS/modern",
+        "cap": 8000,
+        "splits": ["train", "validation", "test"],
+        "text_fields": ["text"],
+        "license": "cc-by-4.0",
+        "lang_field": "language",
+        "image_field": "im",
+        "where": {"writing_type": "handwritten"},
+    },
+    {
+        "name": "sv_riksarkivet_police_lines",
+        "handler": "hf_stream",
+        "repo": "Riksarkivet/goteborgs_poliskammare_fore_1900_lines",
+        "language": "sv",
+        "cap": 12000,
+        "splits": ["train"],
+        "text_fields": ["transcription"],
+        "license": "not stated",
+    },
+    {
+        "name": "sv_riksarkivet_svea_lines",
+        "handler": "hf_stream",
+        "repo": "Riksarkivet/svea_hovratt_lines",
+        "language": "sv",
+        "cap": 6000,
+        "splits": ["train"],
+        "text_fields": ["transcription"],
+        "license": "not stated",
+    },
+    {
+        "name": "nl_voc_lines",
+        "handler": "hf_stream",
+        "repo": "rjadr/VOC_HTR",
+        "language": "nl",
+        "cap": 12000,
+        "splits": ["train"],
+        "text_fields": ["text"],
+        "license": "cc-by-4.0 (VOC GT, zenodo 6414086)",
     },
     # ---------------- mega-set subsets ------------------------------------- #
     {
