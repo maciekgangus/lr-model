@@ -108,7 +108,8 @@ def build_datasets(cfg: TrainConfig, splits=("train", "val"), langs: list[str] |
 
     splits_dir = resolve_dir(cfg.data["splits_dir"])
     size = cfg.data.get("image_size", 384)
-    cache_dir = cache_dir_for(size) if cfg.data.get("use_cache", True) else None
+    page_mode = cfg.data.get("page_mode", "full")
+    cache_dir = cache_dir_for(size, page_mode) if cfg.data.get("use_cache", True) else None
     langs = langs or TARGET_LANGS
     out = {}
     for name in splits:
@@ -122,6 +123,7 @@ def build_datasets(cfg: TrainConfig, splits=("train", "val"), langs: list[str] |
             langs=langs,
             train=(name == "train" and cfg.train.get("augment", True)),
             cache_dir=cache_dir,
+            page_mode=page_mode,
         )
     return out
 
