@@ -49,6 +49,13 @@ def is_char_row(row: dict) -> bool:
     return not row.get("boxes") and max(w, h) <= CHAR_MAX_SIDE and 0.5 <= w / max(h, 1) <= 2
 
 
+def find_char_sources(rows: list[dict], min_frac: float = 0.5) -> set[str]:
+    """Sources where at least ``min_frac`` of the rows are isolated characters."""
+    total: Counter[str] = Counter(r["source"] for r in rows)
+    chars: Counter[str] = Counter(r["source"] for r in rows if is_char_row(r))
+    return {s for s, n in total.items() if chars[s] / n >= min_frac}
+
+
 def _save(img: np.ndarray, lang: str, rid: str) -> tuple[str, int, int]:
     rel = Path("images") / SOURCE / lang / f"{rid}.jpg"
     (PROCESSED_DIR / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -110,18 +117,19 @@ def compose_task(args: tuple[list[dict], int]) -> dict | None:
 def build_tasks(train_rows: list[dict], per_lang: int, seed: int):
     """Per language: variant tasks over line/page parents + compose tasks over char parents."""
     rng = np.random.default_rng(seed)
+    real = [r for r in train_rows if not is_train_only_source(r["source"])]
+    char_sources = find_char_sources(real)
     by_lang: dict[str, list[dict]] = defaultdict(list)
-    for r in train_rows:
-        if not is_train_only_source(r["source"]):
-            by_lang[r["language"]].append(r)
+    for r in real:
+        by_lang[r["language"]].append(r)
     variant, compose = [], []
     next_seed = seed * 10_000_000
     for lang in sorted(by_lang):
         rows = by_lang[lang]
-        chars = [r for r in rows if is_char_row(r)]
-        others = [r for r in rows if not is_char_row(r)]
-        n_compose = (per_lang if not others else per_lang // 3) if chars else 0
-        n_variant = per_lang - n_compose if others else 0
+        chars = [r for r in rows if r["source"] in char_sources]
+        others = [r for r in rows if r["source"] not in char_sources]
+        n_compose = round(per_lang * len(chars) / len(rows))
+        n_variant = per_lang - n_compose
         for i in rng.integers(0, len(others), n_variant) if n_variant else []:
             next_seed += 1
             variant.append((others[i], next_seed))
