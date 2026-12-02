@@ -570,7 +570,10 @@ def handler_hf_stream(ctx: Ctx, spec: dict) -> None:
                 if img is None:
                     continue
                 stem = f"{hf_path.rsplit('/', 2)[-2]}-{rg}-{i}"
-                rel, w, h, _ = ctx.save_pil(img, name, lang, stem)
+                try:
+                    rel, w, h, _ = ctx.save_pil(img, name, lang, stem)
+                except OSError:  # truncated / corrupt image bytes: skip the row
+                    continue
                 boxes = box_fn(row) if box_fn else None
                 if boxes and len(boxes) > 1:
                     for j, (quad, btext) in enumerate(boxes):
