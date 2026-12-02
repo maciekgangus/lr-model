@@ -970,6 +970,40 @@ def parse_nexdata5711(ctx: Ctx, spec: dict, dest: Path) -> None:
         n += 1
 
 
+def parse_iiit_hw_words(ctx: Ctx, spec: dict, dest: Path) -> None:
+    """IIIT-INDIC-HW-WORDS zip: ``<split>/<split>_gt.txt`` (``path\ttext``) + images."""
+    name, lang = spec["name"], spec["language"]
+    cap = spec.get("cap", 12000)
+    n = 0
+    for zp in sorted(dest.glob("*.zip")):
+        split = zp.stem
+        with zipfile.ZipFile(zp) as zf:
+            gt = zf.read(f"{split}/{split}_gt.txt").decode("utf-8", errors="replace")
+            for line in gt.splitlines():
+                if n >= cap or not ctx.can_spend(1 << 20):
+                    return
+                path, _, text = line.partition("\t")
+                if not path or not text:
+                    continue
+                blob = zf.read(f"{split}/{path.strip()}")
+                stem = path.strip().rsplit(".", 1)[0].replace("/", "_")
+                rel, w, h, _ = ctx.save_image(blob, name, lang, f"{split}-{stem}")
+                ctx.emit(
+                    name,
+                    {
+                        "id": row_id(name, rel, n),
+                        "source": name,
+                        "language": lang,
+                        "image": rel,
+                        "text": text.strip(),
+                        "boxes": None,
+                        "width": w,
+                        "height": h,
+                    },
+                )
+                n += 1
+
+
 def parse_icdar2015(ctx: Ctx, spec: dict, dest: Path) -> None:
     name = spec["name"]
     zips = {p.name: p for p in dest.glob("*.zip")}
@@ -1690,6 +1724,28 @@ SOURCES: list[dict] = [
         "text_fields": [],
         "box_fn": rukopys_boxes,
         "lang_field": None,
+    },
+    # ---------------- P2: real handwriting for scripts seen only printed / as letters
+    {
+        "name": "iiit_hw_words_hi",
+        "handler": "urls",
+        "license": "research (IIIT-INDIC-HW-WORDS)",
+        "language": "hi",
+        "urls": [
+            "https://cdn.iiit.ac.in/cdn/ilocr.iiit.ac.in/public/handwritten/phase-0/v0.5/"
+            "hindi/IIIT-INDIC-HW-WORDS-Devanagari/test.zip"
+        ],
+        "parser": parse_iiit_hw_words,
+        "cap": 12000,
+    },
+    {
+        "name": "matan_he_words",
+        "handler": "hf_stream",
+        "repo": "cyttic/matan-hebrew-handwriting-words",
+        "language": "he",
+        "cap": 12000,
+        "splits": ["train"],
+        "license": "other",
     },
     # ---------------- mega-set subsets ------------------------------------- #
     {
