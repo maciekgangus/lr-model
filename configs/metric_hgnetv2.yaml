@@ -16,7 +16,8 @@ model:
   scale: 30.0
 
 train:
-  epochs: 15
+  epochs: 10
+  steps_per_epoch: 1000 # ~96k samples/epoch (sampled with replacement)
   p_langs: 16          # languages per batch
   k_per_lang: 6        # samples per language, round-robin over its sources
   lr: 3.0e-4           # backbone; head gets 10x
@@ -27,6 +28,7 @@ train:
   temperature: 0.1
   augment: true
   num_workers: 8
+  batch_size: 64       # eval batch
   amp: true
 
 wandb: false
