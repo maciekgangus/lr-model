@@ -51,7 +51,7 @@ def main(argv: list[str] | None = None) -> int:
     print()
     for r, s in res.items():
         if s:
-            print(r, {k: round(v, 3) for k, v in sorted(s["per_source"].items())})
+            print(r, {k: round(v["acc"] if isinstance(v, dict) else v, 3) for k, v in sorted(s["per_source"].items())})
     return 0
 
 
