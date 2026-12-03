@@ -14,7 +14,11 @@ def test_dominant_script():
     assert dominant_script("1884 - 12.") is None
 
 
-def test_clean_rows_relabels_drops_and_keeps():
+def test_clean_rows_relabels_drops_and_keeps(monkeypatch):
+    import lr_model.data.build_manifest as bm
+
+    monkeypatch.setattr(bm, "DROP_SOURCES", {"pl_pages"})
+    monkeypatch.setattr(bm, "RELABEL_BY_SCRIPT", {("hi_lines", "LATIN"): "en"})
     rows = [
         _row("hi_lines", "hi", "कथक, भरतनाट्यम"),  # keep
         _row("hi_lines", "hi", "Sepals are often waxy"),  # English line -> en
@@ -55,3 +59,21 @@ def test_duplicate_sources_are_dropped():
     from lr_model.data.build_manifest import DROP_SOURCES
 
     assert {"ar_khatt_lines", "de_fhswf_lines", "th_hw_textdisjoint", "ru_hw_pages"} <= DROP_SOURCES
+
+
+def test_printed_hi_lines_is_dropped():
+    kept, stats = clean_rows([_row("hi_lines", "hi", "कथक")])
+    assert kept == [] and stats["drop_source:hi_lines"] == 1
+
+
+def test_drop_orphans():
+    from lr_model.data.build_manifest import drop_orphans
+
+    rows = [
+        {"id": "a"},
+        {"id": "b", "parent_id": "a"},
+        {"id": "c", "parent_id": "gone"},
+        {"id": "d", "parent_id": ["a", "gone"]},
+    ]
+    kept, n = drop_orphans(rows)
+    assert [r["id"] for r in kept] == ["a", "b"] and n == 2
