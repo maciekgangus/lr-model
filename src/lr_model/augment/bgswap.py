@@ -45,8 +45,8 @@ def ink_alpha(img: np.ndarray) -> np.ndarray | None:
     hi = float(np.percentile(diff, 99.5))
     if hi < 25:  # no stroke stands out from the paper
         return None
-    lo = max(8.0, 0.25 * hi)
-    alpha = np.clip((diff - lo) / max(0.6 * hi - lo, 1.0), 0.0, 1.0)
+    lo = max(6.0, 0.15 * hi)  # low floor: faint thin strokes on pages must survive
+    alpha = np.clip((diff - lo) / max(0.5 * hi - lo, 1.0), 0.0, 1.0)
     frac = float((alpha > 0.5).mean())
     if not INK_FRAC_RANGE[0] <= frac <= INK_FRAC_RANGE[1]:
         return None
@@ -132,9 +132,8 @@ def swap_background(img: np.ndarray, pool: BackgroundPool, rng: np.random.Genera
         # light background but dark ink (or vice versa) keeps the text readable
         if bg.mean() < 110:
             ink = 255.0 - ink
-    if rng.random() < 0.3:  # stroke width jitter
-        k = np.ones((2, 2), np.uint8)
-        alpha = cv2.dilate(alpha, k) if rng.random() < 0.5 else cv2.erode(alpha, k)
-    a = alpha[..., None] * rng.uniform(0.75, 1.0)
+    if rng.random() < 0.2:  # thicker strokes only: eroding erases 1-px page text
+        alpha = cv2.dilate(alpha, np.ones((2, 2), np.uint8))
+    a = alpha[..., None] * rng.uniform(0.85, 1.0)
     out = bg.astype(np.float32) * (1.0 - a) + ink * a
     return photo_effects(np.clip(out, 0, 255).astype(np.uint8), rng)
