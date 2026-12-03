@@ -77,3 +77,17 @@ def test_drop_orphans():
     ]
     kept, n = drop_orphans(rows)
     assert [r["id"] for r in kept] == ["a", "b"] and n == 2
+
+
+def test_split_drops_augmentations_of_holdout_rows():
+    from lr_model.data.splits import build_splits
+
+    rows = [{"id": f"h{i}", "source": "hold_src", "language": "fr", "image": f"h{i}"} for i in range(5)]
+    rows += [{"id": f"t{i}", "source": "train_src", "language": "fr", "image": f"t{i}"} for i in range(50)]
+    rows += [
+        {"id": "a1", "source": "augmented_format", "language": "fr", "image": "a1", "parent_id": "h0"},
+        {"id": "a2", "source": "augmented_format", "language": "fr", "image": "a2", "parent_id": ["h1", "t0"]},
+    ]
+    sp = build_splits(rows, holdout_sources=["hold_src"])
+    train_ids = {r["id"] for r in sp["train"]}
+    assert "a1" not in train_ids and "a2" not in train_ids

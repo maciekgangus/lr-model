@@ -128,6 +128,20 @@ def build_splits(
             else:
                 splits["train"].extend(g)
 
+    # a derived row whose parent landed in val/test/holdout would leak that
+    # image into train; keep derived rows only if every parent is a train row
+    train_ids = {r["id"] for r in splits["train"] if not is_train_only_source(r["source"])}
+
+    def _parents(r: dict) -> list[str]:
+        pid = r.get("parent_id")
+        return pid if isinstance(pid, list) else [pid] if pid else []
+
+    splits["train"] = [
+        r
+        for r in splits["train"]
+        if not is_train_only_source(r["source"]) or all(q in train_ids for q in _parents(r))
+    ]
+
     if max_per_lang_train:
         # cap real rows only; derived (train-only) rows are added on top, so
         # adding augmentation never changes which real rows are kept
