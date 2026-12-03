@@ -115,16 +115,62 @@ def photo_effects(img: np.ndarray, rng: np.random.Generator) -> np.ndarray:
     return out
 
 
-def swap_background(img: np.ndarray, pool: BackgroundPool, rng: np.random.Generator) -> np.ndarray:
-    """Composite ``img``'s ink onto a new background (RGB uint8 square in and out)."""
+def elastic_alpha(alpha: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """Smooth random displacement of the ink (writer-style jitter, text stays legible)."""
+    h, w = alpha.shape
+    sigma = rng.uniform(6, 12)
+    mag = rng.uniform(1.5, 4.0)
+    dx = cv2.GaussianBlur(rng.uniform(-1, 1, (h, w)).astype(np.float32), (0, 0), sigma)
+    dy = cv2.GaussianBlur(rng.uniform(-1, 1, (h, w)).astype(np.float32), (0, 0), sigma)
+    dx *= mag / (np.abs(dx).max() + 1e-6)
+    dy *= mag / (np.abs(dy).max() + 1e-6)
+    xx, yy = np.meshgrid(np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32))
+    return cv2.remap(alpha, xx + dx, yy + dy, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
+
+
+def redraw_strokes(alpha: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """Skeletonise the ink and redraw it with a random pen width (pen/scanner style removed).
+
+    Falls back to ``alpha`` when OpenCV contrib thinning is unavailable or the
+    skeleton is empty.
+    """
+    if not hasattr(cv2, "ximgproc"):
+        return alpha
+    binary = (alpha > 0.5).astype(np.uint8) * 255
+    skel = cv2.ximgproc.thinning(binary)
+    if not skel.any():
+        return alpha
+    r = int(rng.integers(1, 4))  # pen radius 1-3 px at 384 px
+    pen = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
+    out = cv2.dilate(skel, pen).astype(np.float32) / 255.0
+    return cv2.GaussianBlur(out, (0, 0), rng.uniform(0.5, 1.2))  # anti-aliased edges
+
+
+def swap_background(
+    img: np.ndarray,
+    pool: BackgroundPool,
+    rng: np.random.Generator,
+    restyle_p: float = 0.0,
+) -> np.ndarray:
+    """Composite ``img``'s ink onto a new background (RGB uint8 square in and out).
+
+    With probability ``restyle_p`` the ink is also restyled: elastic jitter and
+    a skeleton redraw with a random pen width.
+    """
     alpha = ink_alpha(img)
     if alpha is None:
         return img
+    restyled = restyle_p and rng.random() < restyle_p
+    if restyled:
+        if rng.random() < 0.7:
+            alpha = elastic_alpha(alpha, rng)
+        if rng.random() < 0.7:
+            alpha = redraw_strokes(alpha, rng)
     h, w = img.shape[:2]
     bg = pool.sample(h, rng) if rng.random() < 0.7 else None
     if bg is None:
         bg = paper_background(h, w, rng)
-    if rng.random() < 0.3:  # keep the original ink colours
+    if rng.random() < 0.3 and not restyled:  # keep the original ink colours
         ink = img.astype(np.float32)
     else:
         base = np.array(INKS[int(rng.integers(len(INKS)))], np.float32)

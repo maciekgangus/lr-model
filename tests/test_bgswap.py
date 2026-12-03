@@ -3,7 +3,7 @@
 import cv2
 import numpy as np
 
-from lr_model.augment.bgswap import BackgroundPool, ink_alpha, swap_background
+from lr_model.augment.bgswap import BackgroundPool, elastic_alpha, ink_alpha, redraw_strokes, swap_background
 
 
 def _text_image(size=384, paper=(235, 225, 200), ink=(20, 20, 90)):
@@ -47,3 +47,15 @@ def test_swap_changes_background_keeps_ink(tmp_path):
 def test_empty_pool_falls_back_to_paper(tmp_path):
     out = swap_background(_text_image(), BackgroundPool(tmp_path / "none"), np.random.default_rng(1))
     assert out.shape == (384, 384, 3)
+
+
+def test_restyle_keeps_ink_near_original():
+    img = _text_image()
+    a = ink_alpha(img)
+    rng = np.random.default_rng(3)
+    e = elastic_alpha(a, rng)
+    assert e.shape == a.shape and 0.5 < e.sum() / a.sum() < 1.5
+    r = redraw_strokes(a, rng)
+    assert r.shape == a.shape and r.max() <= 1.0
+    out = swap_background(img, BackgroundPool(None), rng, restyle_p=1.0)
+    assert out.shape == img.shape
