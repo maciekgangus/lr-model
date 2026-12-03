@@ -91,3 +91,16 @@ def test_split_drops_augmentations_of_holdout_rows():
     sp = build_splits(rows, holdout_sources=["hold_src"])
     train_ids = {r["id"] for r in sp["train"]}
     assert "a1" not in train_ids and "a2" not in train_ids
+
+
+def test_holdout_skips_rows_without_language_content():
+    from lr_model.data.splits import build_splits
+
+    rows = [
+        {"id": "s", "source": "h", "language": "de", "image": "s", "text": "FRA ANGELICO"},
+        {"id": "l", "source": "h", "language": "de", "image": "l", "text": "Überreste der alten Stadtbefestigung"},
+        {"id": "n", "source": "h", "language": "da", "image": "n", "text": None},
+        {"id": "t", "source": "tr", "language": "de", "image": "t", "text": "x"},
+    ]
+    ids = {r["id"] for r in build_splits(rows, holdout_sources=["h"])["holdout"]}
+    assert ids == {"l", "n"}
