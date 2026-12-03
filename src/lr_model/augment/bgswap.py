@@ -128,16 +128,27 @@ def elastic_alpha(alpha: np.ndarray, rng: np.random.Generator) -> np.ndarray:
     return cv2.remap(alpha, xx + dx, yy + dy, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
 
 
+def morph_skeleton(binary: np.ndarray, max_iter: int = 20) -> np.ndarray:
+    """Morphological (Lantuejoul) skeleton of a uint8 0/255 mask, core OpenCV only."""
+    k = cv2.getStructuringElement(cv2.MORPH_CROSS, (3, 3))
+    skel = np.zeros_like(binary)
+    cur = binary.copy()
+    for _ in range(max_iter):
+        if not cur.any():
+            break
+        opened = cv2.morphologyEx(cur, cv2.MORPH_OPEN, k)
+        skel |= cv2.subtract(cur, opened)
+        cur = cv2.erode(cur, k)
+    return skel
+
+
 def redraw_strokes(alpha: np.ndarray, rng: np.random.Generator) -> np.ndarray:
     """Skeletonise the ink and redraw it with a random pen width (pen/scanner style removed).
 
-    Falls back to ``alpha`` when OpenCV contrib thinning is unavailable or the
-    skeleton is empty.
+    Returns ``alpha`` unchanged when the skeleton is empty.
     """
-    if not hasattr(cv2, "ximgproc"):
-        return alpha
     binary = (alpha > 0.5).astype(np.uint8) * 255
-    skel = cv2.ximgproc.thinning(binary)
+    skel = morph_skeleton(binary)
     if not skel.any():
         return alpha
     r = int(rng.integers(1, 4))  # pen radius 1-3 px at 384 px
