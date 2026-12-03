@@ -1400,6 +1400,7 @@ def parse_indic_wild(ctx: Ctx, spec: dict, dest: Path) -> None:
                         text_by_img[parts[i_img].strip()] = parts[i_txt].strip()
     n = 0
     lang = spec.get("language", "hi")
+    prefix = spec.get("member_prefix", "hin_")
     for tar in sorted(hub.rglob("*.tar")):
         if n >= cap or not ctx.can_spend(1 << 20):
             break
@@ -1408,6 +1409,9 @@ def parse_indic_wild(ctx: Ctx, spec: dict, dest: Path) -> None:
                 if n >= cap or not ctx.can_spend(1 << 20):
                     break
                 if not m.isfile() or not m.name.lower().endswith((".jpg", ".png", ".jpeg")):
+                    continue
+                # shards hold one script each (hin_, guj_, kan_ ...); keep only ours
+                if not m.name.rsplit("/", 1)[-1].startswith(prefix):
                     continue
                 key = m.name.lstrip("./")
                 blob = t.extractfile(m).read()
@@ -2138,8 +2142,9 @@ SOURCES: list[dict] = [
         "cap": 8000,
         "parser": parse_indic_wild,
         "max_bytes": 2_500_000_000,
-        "patterns": [r".*\.csv$", r"images/hindi/.*", r"images/.*\.tar$"],
+        "patterns": [r".*\.csv$", r"images/hindi/.*"],
         "language": "hi",
+        "member_prefix": "hin_",
     },
     # ---------------- direct URL archives ---------------------------------- #
     {
