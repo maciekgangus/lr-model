@@ -59,3 +59,13 @@ def test_restyle_keeps_ink_near_original():
     assert r.shape == a.shape and r.max() <= 1.0
     out = swap_background(img, BackgroundPool(None), rng, restyle_p=1.0)
     assert out.shape == img.shape
+
+
+def test_stroke_radius_separates_thick_and_thin():
+    from lr_model.augment.bgswap import stroke_radius
+
+    thick = np.zeros((100, 100), np.float32)
+    thick[40:50, 10:90] = 1.0
+    thin = np.zeros((100, 100), np.float32)
+    thin[45, 10:90] = 1.0
+    assert stroke_radius(thick) >= 3 and stroke_radius(thin) < 1.5

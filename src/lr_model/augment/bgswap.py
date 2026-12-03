@@ -128,6 +128,19 @@ def elastic_alpha(alpha: np.ndarray, rng: np.random.Generator) -> np.ndarray:
     return cv2.remap(alpha, xx + dx, yy + dy, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
 
 
+MIN_RESTYLE_RADIUS = 1.5  # px at 384; thinner (page) strokes break up when redrawn
+
+
+def stroke_radius(alpha: np.ndarray) -> float:
+    """Typical half stroke width of the ink in pixels (median distance on the ink core)."""
+    binary = (alpha > 0.5).astype(np.uint8)
+    if not binary.any():
+        return 0.0
+    dist = cv2.distanceTransform(binary, cv2.DIST_L2, 3)
+    core = dist[(dist >= cv2.dilate(dist, np.ones((3, 3), np.uint8))) & (binary > 0)]
+    return float(np.median(core)) if core.size else 0.0
+
+
 def morph_skeleton(binary: np.ndarray, max_iter: int = 20) -> np.ndarray:
     """Morphological (Lantuejoul) skeleton of a uint8 0/255 mask, core OpenCV only."""
     k = cv2.getStructuringElement(cv2.MORPH_CROSS, (3, 3))
@@ -170,12 +183,13 @@ def swap_background(
     """Composite ``img``'s ink onto a new background (RGB uint8 square in and out).
 
     With probability ``restyle_p`` the ink is also restyled: elastic jitter and
-    a skeleton redraw with a random pen width.
+    a skeleton redraw with a random pen width - only for strokes at least
+    ``MIN_RESTYLE_RADIUS`` thick (line/word crops; page text would break up).
     """
     alpha = ink_alpha(img)
     if alpha is None:
         return img
-    restyled = restyle_p and rng.random() < restyle_p
+    restyled = bool(restyle_p) and rng.random() < restyle_p and stroke_radius(alpha) >= MIN_RESTYLE_RADIUS
     if restyled:
         if rng.random() < 0.7:
             alpha = elastic_alpha(alpha, rng)
