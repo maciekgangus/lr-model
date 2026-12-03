@@ -257,6 +257,7 @@ class Ctx:
         self.downloaded_now = 0
         self._usage_cache = -1
         self._usage_at = 0.0
+        self._usage_ttl = 5.0
 
     # -- state ------------------------------------------------------------- #
     def _load_state(self) -> dict:
@@ -280,7 +281,7 @@ class Ctx:
     def disk_usage(self) -> int:
         # cached: rglob over 100k+ files on every row would be quadratic
         now = time.time()
-        if self._usage_cache >= 0 and now - self._usage_at < 5.0:
+        if self._usage_cache >= 0 and now - self._usage_at < self._usage_ttl:
             return self._usage_cache
         self.downloaded_now = 0  # fresh scan below sees everything written so far
         total = 0
@@ -292,7 +293,10 @@ class Ctx:
                     except OSError:
                         pass
         self._usage_cache = total
-        self._usage_at = now
+        # stamp *after* the scan and keep it for 10x the scan time: on network
+        # storage one scan takes longer than a fixed 5 s TTL, so every call rescanned
+        self._usage_at = time.time()
+        self._usage_ttl = max(5.0, 10 * (self._usage_at - now))
         return total
 
     def can_spend(self, n: int) -> bool:
