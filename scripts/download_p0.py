@@ -1406,13 +1406,17 @@ def parse_indic_wild(ctx: Ctx, spec: dict, dest: Path) -> None:
             break
         with tarfile.open(tar, "r:") as t:
             for m in t.getmembers():
-                if n >= cap or not ctx.can_spend(1 << 20):
+                if n >= cap:
                     break
                 if not m.isfile() or not m.name.lower().endswith((".jpg", ".png", ".jpeg")):
                     continue
                 # shards hold one script each (hin_, guj_, kan_ ...); keep only ours
                 if not m.name.rsplit("/", 1)[-1].startswith(prefix):
                     continue
+                # budget check only for members we save (a disk scan per skipped
+                # member made foreign shards take hours on network storage)
+                if not ctx.can_spend(1 << 20):
+                    break
                 key = m.name.lstrip("./")
                 blob = t.extractfile(m).read()
                 stem = m.name.rsplit("/", 1)[-1].rsplit(".", 1)[0]
