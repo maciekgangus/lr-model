@@ -151,10 +151,14 @@ def redraw_strokes(alpha: np.ndarray, rng: np.random.Generator) -> np.ndarray:
     skel = morph_skeleton(binary)
     if not skel.any():
         return alpha
-    r = int(rng.integers(1, 4))  # pen radius 1-3 px at 384 px
-    pen = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
+    # new pen relative to the original stroke (page text has 1-px strokes;
+    # a fixed pen would turn it into blobs)
+    dist = cv2.distanceTransform(binary, cv2.DIST_L2, 3)
+    radius = float(np.median(dist[skel > 0])) * rng.uniform(0.6, 1.5)
+    d = max(1, int(round(2 * radius)))
+    pen = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (d, d))
     out = cv2.dilate(skel, pen).astype(np.float32) / 255.0
-    return cv2.GaussianBlur(out, (0, 0), rng.uniform(0.5, 1.2))  # anti-aliased edges
+    return cv2.GaussianBlur(out, (0, 0), rng.uniform(0.4, 0.9))  # anti-aliased edges
 
 
 def swap_background(
